@@ -5,10 +5,15 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
         r#"
         const request=await dioxus.recv();
         const response=await new Promise(resolve=>{
-            const expire=setTimeout(()=>resolve({error:"timeout"}),request.params?.name==="mien"?780000:25000);
-            window.penelopeAdmin=(id,result)=>{
-                if(id===request.id){clearTimeout(expire);resolve(result)}
+            const pending = window.penelopeRequests ??= new Map();
+            window.penelopeAdmin=(id,result)=>pending.get(id)?.(result);
+            const finish = result => {
+                pending.delete(request.id);
+                clearTimeout(expire);
+                resolve(result);
             };
+            const expire=setTimeout(()=>finish({error:"timeout"}),request.params?.name==="mien"?780000:25000);
+            pending.set(request.id, finish);
             window.webkit.messageHandlers.penelope.postMessage({admin:request});
         });
         dioxus.send(response);

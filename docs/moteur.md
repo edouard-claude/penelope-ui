@@ -92,13 +92,14 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `mem.history` | Mémoire › Historique d’une note |
 | `mem.restore` | Mémoire › Restaurer une version |
 | `mem.reindex` | Mémoire › Réindexer la mémoire |
+| `mem.note` | Commande /note › Journal du jour |
 | `mem.remember` | Commande /retiens |
 | `mem.forget_session` | Commande /forget avec confirmation |
 | `mem.document` | Commande /mien avec confirmation de l’auteur |
 | `mcp.prompt` | Commande /p › Préparer un brouillon |
 | `mcp.prompts` | Commande /p › Choisir un serveur |
 | `approval.decide` | Carte d’approbation ou /approvals |
-| `mem.forget` | Commande /oublie |
+| `mem.forget` | À vérifier |
 | `mem.candidates` | Mémoire › Souvenirs proposés |
 | `mem.split` | Mémoire › Proposer de scinder un souvenir |
 | `mem.dream` | Commande /dream |

@@ -23,3 +23,8 @@
 #shell .routeLabel .cut{min-width:0}
 .commandResult{white-space:pre-wrap;word-break:break-word;user-select:text;font:13px/1.6 ui-monospace,monospace;max-height:45vh;overflow:auto}
 @media(max-width:710px){#shell .composer .routeLabel{max-width:37vw}#shell .routeOption{padding:12px 8px}}
+#shell .slashReply{max-height:min(38dvh,360px);overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);padding:10px 16px;text-align:left;overflow-wrap:anywhere;user-select:text}
+#shell .slashReply .row{margin-bottom:5px}
+#shell .slashReply .facts{display:grid;gap:5px}
+#shell .slashReply .fact{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#shell .slashReply .factItem{padding:8px 0;border-bottom:1px solid var(--line)}

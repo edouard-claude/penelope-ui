@@ -24,6 +24,30 @@ La recherche et la saisie de / dans le chat donnent accès au catalogue. Les com
 
 Seules les commandes de Pénélope sont régénérées avec `python3 tools/catalog.py`. Chaque client interroge directement `https://openrouter.ai/api/v1/models` sans clé ni contenu du fil. Il conserve les modèles texte compatibles et leurs tarifs par million de tokens dans un cache local de l’application. Le catalogue est actualisé au bout d’une heure pendant l’utilisation, ou sur demande dans le sélecteur. Après un échec, le dernier catalogue valide reste accessible et une nouvelle tentative intervient après cinq minutes. Les prix de l’API publique OpenRouter sont indicatifs. La présence d’un modèle dans ce catalogue ne garantit pas son accès pour un compte donné.
 
-`/retiens` écrit un souvenir et `/forget` oublie les souvenirs d’une session après confirmation. `/mien` importe un document dont on confirme être l’auteur, dans la limite de 150 000 octets. `/p` prépare un brouillon à partir d’un prompt MCP. La commande `/home` reste spécifique aux sujets Telegram.
+Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Sur iPhone, les appels au moteur exigent le contrôle autorisé du Mac.
 
-/dream fournit un aperçu, /upgrade vérifie la version, /logs consulte les serveurs MCP. /accueil déroule la personnalisation avec validation finale. /export affiche le contenu de session. Les commandes de session ne réécrivent pas le journal partagé. La parité avec les parcours Telegram est partielle.
+## Référence mobile et bureau
+
+| Commandes | Comportement |
+| --- | --- |
+| `/new`, `/title` | Créer ou renommer un fil. Le titre est une métadonnée du compagnon, partagée si la synchronisation est disponible. Avec le contrôle du Mac, le client utilise le titre validé par le moteur. Sans autorisation, le titre de la session moteur reste inchangé. |
+| `/sessions`, `/switch` | Rechercher les fils. Un nom unique ouvre directement le fil. Un identifiant `s_` doit correspondre à une session reliée au compagnon. |
+| `/fork`, `/close`, `/purge`, `/compact`, `/rewind` | Confirmer l’action sur la session du Mac. La purge demande aussi de recopier `PURGER`. Ces opérations ne réécrivent pas le journal partagé. La copie reprend le contexte du moteur, sans recopier les anciens messages dans le fil. |
+| `/export`, `/stop` | Consulter le contenu de la session ou interrompre le traitement sur le Mac. |
+| `/model`, `/models` | Choisir le secours du fil. Le texte fourni filtre le catalogue, par exemple `/models deepseek`. |
+| `/projet`, `/mode`, `/quiet` | Lire la valeur actuelle ou confirmer un changement. `/quiet off` désactive les heures silencieuses. |
+| `/mission` | Lire l’état, arrêter avec `stop` ou proposer un objectif suivi de `--check` et de la commande de vérification. |
+| `/budget`, `/usage`, `/context` | Consulter le plafond, les consommations ou le contexte. `/budget sessions` consulte les coûts. `/budget session 5` propose un plafond de cinq dollars. |
+| `/audit`, `/appris`, `/pratique`, `/recall`, `/intentions` | Consulter la mémoire et les intentions. |
+| `/note`, `/retiens`, `/mien` | Écrire dans le journal du jour avec le RPC `mem.note`, confirmer une mémorisation durable ou importer un document dont on est l’auteur (150 000 octets au maximum). |
+| `/oublie`, `/forget`, `/dream` | Rechercher puis confirmer l’oubli d’un souvenir, sélectionner une session dont oublier les souvenirs ou confirmer la consolidation de la mémoire. |
+| `/accueil`, `/help` | Ouvrir le parcours de personnalisation ou le catalogue de commandes. |
+| `/mcp`, `/p`, `/logs` | Gérer les serveurs, préparer un prompt MCP avant envoi ou consulter les journaux d’un serveur avec `/logs mcp nom`. Sans serveur, `/logs` ouvre la rubrique Moteur. |
+| `/skills`, `/skill` | Ouvrir la liste, afficher une skill par son nom ou confirmer sa restauration avec `/skill rollback nom`. |
+| `/wf`, `/runs`, `/schedules` | Ouvrir les workflows, les missions ou les automatisations. |
+| `/run`, `/resume` | Confirmer le lancement d’un workflow avec ses paramètres ou la reprise d’une exécution. |
+| `/approvals`, `/policies` | Examiner les décisions en attente ou lire les règles d’autorisation. |
+| `/status`, `/doctor`, `/config` | Consulter l’état, le diagnostic ou les réglages. |
+| `/restart`, `/upgrade` | Confirmer le redémarrage ou vérifier la version. Les options `install` et `rollback` demandent confirmation et peuvent redémarrer le moteur. |
+| `/secret`, `/secrets` | Utiliser le gestionnaire de secrets. `/secret rm nom` prépare une suppression. Saisir les valeurs dans le formulaire dédié, jamais dans le chat. |
+| `/home` | Le choix du sujet d’accueil reste propre à Telegram. |

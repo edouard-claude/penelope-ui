@@ -798,7 +798,7 @@ pub fn Overlay() -> Element {
                 } else if let Some(mode) = a.modal.as_deref() {
                     if let Some(tool)=mode.strip_prefix("tool/").and_then(|k|tools::TOOLS.iter().find(|t|t.method==k)){
                         tools::Tools{group:tool.group.to_string(),method:tool.method.to_string()}
-                    }else if let Some(session)=mode.strip_prefix("thread/"){conversations::ThreadMenu{session:session.to_string()}}else if let Some(spec)=mode.strip_prefix("cmd/"){actions::Action{spec:spec.to_string()}}else if mode=="router"{routes::Picker{}}else if mode == "logo" {
+                    }else if let Some(session)=mode.strip_prefix("thread/"){conversations::ThreadMenu{session:session.to_string()}}else if let Some(spec)=mode.strip_prefix("cmd/"){actions::Action{key:"{spec}",spec:spec.to_string()}}else if mode=="router"||mode.starts_with("router/"){routes::Picker{initial:mode.strip_prefix("router/").unwrap_or_default().to_owned()}}else if mode == "logo" {
                         h2 { "Choisir le logo" }
                         div { class: "marks",
                             for (i, name) in ["Ruban", "Trame", "Envol"].into_iter().enumerate() {

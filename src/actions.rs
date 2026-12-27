@@ -5,39 +5,118 @@ type Entry = [String; 5];
 fn entries() -> Vec<Entry> {
     serde_json::from_str(include_str!("../assets/commands.json")).expect("catalogue de commandes")
 }
+mod intent;
+use intent::{Intent, plan};
+#[derive(Clone, PartialEq)]
+pub(super) struct Request {
+    pub id: String,
+    thread: String,
+    key: String,
+    input: String,
+}
+#[cfg(all(feature = "desktop", unix))]
+pub(super) fn requires_confirmation(key: &str, arg: &str) -> bool {
+    plan(key, arg) == Intent::Confirm
+}
+fn open_linked(a: &mut State, v: &Value) {
+    let Some(key) = v["thread"].as_str() else {
+        return;
+    };
+    let i = if let Some(i) = a.threads.iter().position(|t| t.session == key) {
+        i
+    } else {
+        let name = a
+            .link
+            .titles
+            .get(key)
+            .cloned()
+            .or_else(|| v["title"].as_str().map(String::from))
+            .unwrap_or_else(|| "Conversation".into());
+        a.link.removed.remove(key);
+        a.link.titles.insert(key.into(), name.clone());
+        a.threads.push(Thread {
+            session: key.into(),
+            name,
+            draft: String::new(),
+            posts: vec![],
+        });
+        a.save_metadata();
+        a.threads.len() - 1
+    };
+    a.thread(i)
+}
 pub fn select(a: &mut State, name: &str, arg: &str) {
+    let arg = arg.trim();
     a.drawer = 0;
     a.query = None;
     a.modal = None;
-    match name {
-        "new" => {
+    a.command = None;
+    a.error.clear();
+    match plan(name, arg) {
+        Intent::New => {
             a.fresh();
             if !arg.is_empty() {
-                a.threads[a.ti].name = arg.chars().take(60).collect()
+                select(a, "title", arg)
             }
         }
-        "sessions" | "switch" => a.query = Some(arg.into()),
-        "accueil" if arg.is_empty() => a.modal = Some("tool/onboard.next".into()),
-        "help" => a.query = Some("/".into()),
-        "model" | "models" => a.modal = Some("router".into()),
-        "wf" => a.nav(Library),
-        "schedules" => a.nav(Rules),
-        "runs" => a.nav(Missions),
-        "note" => {
-            a.notes.push(Note {
-                name: if arg.is_empty() {
-                    "Nouvelle note".into()
-                } else {
-                    arg.chars().take(40).collect()
-                },
-                body: arg.into(),
-                versions: vec![],
-                enabled: true,
-            });
-            a.ni = a.notes.len() - 1;
-            a.nav(Memory)
+        Intent::Threads => {
+            let q = arg.to_lowercase();
+            let mut hits = a
+                .threads
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.name.to_lowercase() == q || t.session == arg)
+                .map(|(i, _)| i);
+            if !arg.is_empty()
+                && let Some(i) = hits.next()
+                && hits.next().is_none()
+            {
+                a.thread(i)
+            } else {
+                a.query = Some(arg.into())
+            }
         }
-        _ => a.modal = Some(format!("cmd/{name} {arg}")),
+        Intent::Picker => {
+            a.modal = Some(if arg.is_empty() {
+                "router".into()
+            } else {
+                format!("router/{arg}")
+            })
+        }
+        Intent::Page(page) => a.nav(page),
+        Intent::Help => a.query = Some(format!("/{}", arg.trim_start_matches('/'))),
+        Intent::Welcome => a.modal = Some("tool/onboard.next".into()),
+        Intent::Hint(msg) => a.error = msg.into(),
+        Intent::Need(hint) => {
+            a.nav(Chat);
+            a.threads[a.ti].draft = format!("/{name} {arg}");
+            a.error = hint.into();
+        }
+        Intent::Direct | Intent::Settings(_) => {
+            a.nav(Chat);
+            let thread = a.threads[a.ti].session.clone();
+            if name == "title"
+                && (!controls(a) || cfg!(all(feature = "web", not(feature = "apple-shell"))))
+            {
+                a.rename(&thread, arg);
+                if a.error.is_empty() {
+                    a.error = if a.link.routing {
+                        "Fil renommé · contrôle de la session Mac désactivé"
+                    } else {
+                        "Fil renommé sur cet appareil"
+                    }
+                    .into()
+                }
+                return;
+            }
+            a.command = Some(Request {
+                id: live::id(),
+                thread,
+                key: name.into(),
+                input: arg.into(),
+            });
+        }
+        Intent::Form | Intent::Confirm => a.modal = Some(format!("cmd/{name} {arg}")),
     }
 }
 pub fn intercept(a: &mut State, line: &str) -> bool {
@@ -45,11 +124,18 @@ pub fn intercept(a: &mut State, line: &str) -> bool {
         return false;
     };
     let (key, arg) = raw.split_once(char::is_whitespace).unwrap_or((raw, ""));
+    let normalized = key.to_ascii_lowercase();
+    let key = normalized.as_str();
     if entries().iter().any(|e| e[0] == key) {
         select(
             a,
             key,
-            if matches!(key, "secret" | "secrets") {
+            if key == "secret"
+                && arg.trim().starts_with("rm ")
+                && arg.split_whitespace().count() == 2
+            {
+                arg.trim()
+            } else if matches!(key, "secret" | "secrets") {
                 ""
             } else {
                 arg.trim()
@@ -85,17 +171,6 @@ pub fn Choices(query: String) -> Element {
     }
 }
 
-fn tab(key: &str) -> Option<usize> {
-    match key {
-        "mcp" => Some(0),
-        "secret" | "secrets" => Some(1),
-        "config" => Some(2),
-        "skills" => Some(4),
-        "usage" => Some(7),
-        "status" => Some(8),
-        _ => None,
-    }
-}
 fn field(key: &str) -> Option<&'static str> {
     Some(match key {
         "title" | "fork" => "Titre du fil",
@@ -118,127 +193,158 @@ fn field(key: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-fn limitation(key: &str) -> Option<&'static str> {
-    match key {
-        "home" => Some("Le choix du sujet Telegram ne s’applique pas au compagnon."),
-        _ => None,
-    }
-}
 pub fn controls(a: &State) -> bool {
     !cfg!(feature = "apple-shell")
         || (a.link.presence["state"] == "mac" && a.link.presence["control"] == true)
+}
+const OFFLINE: &str = "Contrôle du Mac indisponible. Dans Voix sur le Mac, active l’accès iPhone et autorise les réglages.";
+#[component]
+pub(super) fn ReplyCard(req: Request) -> Element {
+    let mut s = store();
+    let mut preferences = use_context::<Signal<bool>>();
+    let mut target = use_context::<Signal<Option<(usize, String)>>>();
+    let mut result = use_signal(|| None::<Result<Value, &'static str>>);
+    let key = req.key.clone();
+    let enabled = controls(&s.peek());
+    #[cfg(feature = "apple-shell")]
+    use_drop(move || {
+        if enabled && !*preferences.peek() {
+            let _ =
+                document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
+        }
+    });
+    use_future(move || {
+        let req = req.clone();
+        async move {
+            if !enabled {
+                result.set(Some(Err(OFFLINE)));
+                return;
+            }
+            if let Intent::Settings(i) = plan(&req.key, &req.input) {
+                target.set(Some((i, req.input.clone())));
+                #[cfg(feature = "apple-shell")]
+                {
+                    let _ = document::eval(
+                        "window.webkit.messageHandlers.penelope.postMessage('settingsStart')",
+                    );
+                }
+                preferences.set(true);
+                s.write().command = None;
+                return;
+            }
+            let reply = call(json!({"name":req.key,"input":req.input,"thread":req.thread})).await;
+            if s.peek().command.as_ref().is_none_or(|r| r.id != req.id) {
+                return;
+            }
+            if req.key == "switch"
+                && let Ok(v) = &reply
+            {
+                open_linked(&mut s.write(), v);
+                return;
+            }
+            if req.key == "title"
+                && let Ok(v) = &reply
+                && let Some(title) = v["title"].as_str()
+            {
+                let mut x = s.write();
+                x.rename(&req.thread, title);
+                x.command = None;
+                return;
+            }
+            if req.key == "note" && reply.is_ok() {
+                let mut x = s.write();
+                x.command = None;
+                x.error = "Note enregistrée dans le journal du jour.".into();
+                return;
+            }
+            result.set(Some(reply))
+        }
+    });
+    rsx! {
+        div{class:"wrap slashReply",
+            div{class:"row",strong{class:"grow","/{key}"}Btn{icon:"x",tip:"Masquer le résultat",onclick:move |_|s.write().command=None}}
+            match &*result.read(){
+                None=>rsx!{small{"Connexion au Mac…"}},
+                Some(Err(e))=>rsx!{p{class:"warn","{e}"}},
+                Some(Ok(v))=>rsx!{tools::Results{value:v.clone()}},
+            }
+        }
+    }
 }
 #[component]
 pub fn Action(spec: String) -> Element {
     let mut s = store();
     let (key, arg) = spec.split_once(' ').unwrap_or((&spec, ""));
-    let Some(info) = entries().into_iter().find(|e| e[0] == key) else {
-        return rsx! {"Commande inconnue"};
-    };
-    if matches!(key, "mien" | "p" | "retiens" | "forget") {
+    if matches!(key, "mien" | "p" | "retiens" | "forget" | "oublie") {
         return rsx! {crate::owner::Command{key:"{spec}",name:key.to_string(),arg:arg.to_string()}};
     }
     if key == "approvals" {
         return rsx! {crate::approvals::Inbox{}};
     }
-    let mut input = use_signal(|| arg.to_string());
-    let mut output = use_signal(String::new);
-    let mut confirm = use_signal(|| false);
-    let mut busy = use_signal(|| false);
-    let mut preferences = use_context::<Signal<bool>>();
-    let mut target = use_context::<Signal<Option<usize>>>();
+    if plan(key, arg) != Intent::Confirm {
+        return rsx! {p{"Commande invalide."}};
+    }
     let a = s.read();
-    let session = a.threads[a.ti].session.clone();
+    let thread = &a.threads[a.ti];
     let command = key.to_owned();
-    let enabled = controls(&a);
-    let write = matches!(
-        key,
-        "purge"
-            | "restart"
-            | "rewind"
-            | "run"
-            | "resume"
-            | "compact"
-            | "close"
-            | "fork"
-            | "title"
-            | "stop"
-            | "skill"
-            | "oublie"
-    ) || (!input().is_empty()
-        && matches!(
-            key,
-            "mission" | "quiet" | "approvals" | "mode" | "budget" | "projet"
-        ));
+    let argument = arg.to_string();
+    let session = thread.session.clone();
+    let mut output = use_signal(|| None::<Result<Value, &'static str>>);
+    let mut busy = use_signal(|| false);
+    let mut purge = use_signal(String::new);
+    let label = match key {
+        "purge" => "Effacer le contenu de cette session sur le Mac",
+        "close" => "Fermer cette session sur le Mac et vider sa file",
+        "fork" => "Dupliquer la session du Mac",
+        "rewind" => "Retirer les derniers tours de la session du Mac",
+        "compact" => "Compacter le contexte",
+        "restart" => "Redémarrer le moteur du Mac",
+        "upgrade" if arg == "rollback" => "Restaurer la version précédente et redémarrer le moteur",
+        "upgrade" => "Installer la mise à jour et redémarrer le moteur",
+        "mode" => "Changer les autorisations du fil",
+        "run" => "Lancer le workflow",
+        "resume" => "Reprendre le workflow",
+        "mission" if arg == "stop" => "Arrêter la mission",
+        "mission" => "Lancer la mission avec sa commande de vérification",
+        "budget" => "Modifier le plafond en dollars",
+        "skill" => "Restaurer la version précédente de la skill",
+        "projet" => "Modifier le projet du fil",
+        "quiet" => "Changer les heures silencieuses",
+        "dream" => "Consolider la mémoire du Mac",
+        _ => "Confirmer l’action",
+    };
     #[cfg(feature = "apple-shell")]
     use_drop(|| {
         let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
     });
     rsx! {
-        h3{"/{key}"}
-        p{{info[2].clone()}}
-        if let Some(note)=limitation(key){p{class:"sub","{note}"}}
-        else if !enabled{p{class:"sub","Contrôle du Mac indisponible. Vérifie la connexion et l’autorisation dans Pénélope · Voix."}}
-        else if let Some(i)=tab(key){
-            button{class:"primary",onclick:move |_|{
-                target.set(Some(i));s.write().modal=None;
-                #[cfg(feature="apple-shell")]
-                {let _=document::eval("window.webkit.messageHandlers.penelope.postMessage('settingsStart')");}
-                preferences.set(true);
-            },"Ouvrir les réglages"}
+        h3{"{label}"}
+        if !controls(&a){p{"{OFFLINE}"}}
+        else if let Some(reply)=&*output.read(){
+            match reply{
+                Ok(v)=>rsx!{tools::Results{value:v.clone()}},
+                Err(e)=>rsx!{p{class:"warn","{e}"}},
+            }
         }else{
-            small{"Mac · "{a.threads[a.ti].name.clone()}}
-            if let Some(hint)=field(key){
-                input{class:"field",aria_label:"Paramètre",placeholder:"{hint}",value:"{input}",disabled:busy(),oninput:move|e|{input.set(e.value());confirm.set(false);output.set(String::new());}}
-            }
-            if key=="purge"||key=="rewind"||key=="close"{p{class:"warn","Concerne uniquement la session du Mac. Le journal partagé conserve les échanges."}}
-            if key=="upgrade"{p{class:"sub","Vérification de version uniquement."}}
-            if key=="dream"{p{class:"sub","Aperçu sans modification de la mémoire."}}
-            if confirm(){p{class:"warn","Confirmer /{key} sur le Mac ?"}}
+            small{"Mac · "{thread.name.clone()}}
+            if !arg.is_empty(){div{class:"message","{arg}"}}
+            if matches!(key,"close"|"purge"|"rewind"){p{class:"warn","Le journal partagé conserve les échanges."}}
+            if key=="purge"{input{class:"field",placeholder:"Recopie PURGER",value:"{purge}",oninput:move|e|purge.set(e.value())}}
             div{class:"row actions",
-                button{class:"primary",disabled:busy(),onclick:move |_|{
-                    if write&&!confirm(){confirm.set(true);return}
-                    confirm.set(false);busy.set(true);output.set(String::new());
-                    let packet=json!({"name":command,"input":input().trim(),"thread":session});
-                    let cmd=command.clone();let thread=session.clone();
+                button{disabled:busy(),onclick:move |_|s.write().modal=None,"Annuler"}
+                button{class:"primary",disabled:busy()||(key=="purge"&&purge()!="PURGER"),onclick:move |_|{
+                    if busy(){return}
+                    busy.set(true);
+                    let packet=json!({"name":command,"input":argument,"thread":session,"confirmed":true,"proof":purge()});
+                    let fork=command=="fork";
                     spawn(async move{
-                        let result=call(packet).await;
-                        if result.is_ok() && cmd == "title"
-                            && let Some(t) = s.write().threads.iter_mut().find(|t| t.session == thread) {
-                            t.name = input();
-                        }
-                        output.set(match result{Ok(v)=>display(&v),Err(e)=>e.into()});busy.set(false);
+                        let reply=call(packet).await;
+                        if fork && let Ok(v)=&reply {open_linked(&mut s.write(),v);return}
+                        output.set(Some(reply));busy.set(false);
                     });
-                },if busy(){"Connexion…"}else if confirm(){"Confirmer"}else if write{"Continuer"}else{"Consulter"}}
-                button{onclick:move |_|select(&mut s.write(),"help",""),"Toutes les commandes"}
+                },if busy(){"En cours…"}else{"Confirmer"}}
             }
-            if !output().is_empty(){pre{class:"commandResult","{output}"}}
         }
-    }
-}
-fn display(v: &Value) -> String {
-    match v {
-        Value::Array(rows) if rows.is_empty() => "Aucun résultat.".into(),
-        Value::Array(rows) => rows
-            .iter()
-            .take(100)
-            .map(display)
-            .collect::<Vec<_>>()
-            .join("\n\n"),
-        Value::Object(map) => map
-            .get("text")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .filter(|_| !map.contains_key("uid"))
-            .unwrap_or_else(|| {
-                map.iter()
-                    .filter(|(_, v)| !v.is_null())
-                    .map(|(key, v)| format!("{key} · {}", display(v)))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }),
-        Value::String(text) => text.clone(),
-        _ => v.to_string(),
     }
 }
 pub(super) async fn call(params: Value) -> Result<Value, &'static str> {
@@ -255,17 +361,24 @@ pub(super) async fn call(params: Value) -> Result<Value, &'static str> {
 mod tests {
     use super::*;
     #[test]
-    fn slash_commands_never_enter_sync() {
+    fn slash_commands_never_enter_chat() {
         let mut state = State::new();
         let all = entries();
         assert_eq!(all.len(), 53);
         for item in all {
             let name = &item[0];
+            let sample = item[3].split_once(' ').map_or("", |(_, arg)| arg);
+            for arg in ["", sample] {
+                assert!(
+                    !matches!(plan(name, arg), Intent::Hint("Commande inconnue.")),
+                    "Route manquante /{name}"
+                );
+            }
             assert!(intercept(&mut state, &format!("/{name}")));
             assert!(state.link.queue.is_empty());
         }
         assert!(intercept(&mut state, "/secret service dummy"));
-        assert!(!state.modal.as_ref().unwrap().contains("dummy"));
+        assert_eq!(state.command.as_ref().unwrap().input, "");
         assert!(intercept(&mut state, "/inconnue"));
         assert!(!intercept(&mut state, "ok"));
     }
@@ -322,4 +435,64 @@ fn slash_only_at_start() {
     assert_eq!(prefix("/Mo"), Some("mo".into()));
     assert_eq!(prefix("/model "), None);
     assert_eq!(prefix("texte /"), None);
+}
+
+#[test]
+fn title_is_bound_to_the_original_thread_and_survives_refresh() {
+    let mut a = State::new();
+    a.receive(json!({"seq":1,"routing":1,"turns":[]}), false);
+    a.threads[0].draft = "/title  Voyage au Japon ".into();
+    a.send(false);
+    assert!(a.modal.is_none());
+    let req = a.command.take().unwrap();
+    assert_eq!(req.input, "Voyage au Japon");
+    a.threads[0].draft = "brouillon".into();
+    a.fresh();
+    a.rename(&req.thread, "Voyage au Japon");
+    assert_eq!(a.threads[0].name, "Voyage au Japon");
+    assert_ne!(a.threads[a.ti].name, "Voyage au Japon");
+    assert_eq!(a.link.queue.len(), 1);
+    assert_eq!(a.link.queue[0]["op"], "note");
+    let snapshot = json!({"seq":2,"routing":1,"notes":[{"session":"ui-titles-v1","name":"ui-main","value":"Voyage au Japon"}],"turns":[{"session":"ui-main","question":"Autre texte","id":"x","result":{"host":"mac","state":"answered","text":"ok"}}]});
+    let mut b = State::new();
+    b.receive(snapshot.clone(), false);
+    assert_eq!(b.threads[0].name, "Voyage au Japon");
+    b.rename("ui-main", "Nouveau titre");
+    b.receive(snapshot, false);
+    assert_eq!(b.threads[0].name, "Nouveau titre");
+}
+#[test]
+fn slash_read_write_and_missing_arguments() {
+    for (cmd, arg) in [
+        ("usage", "turn"),
+        ("status", ""),
+        ("mission", "status"),
+        ("mode", ""),
+        ("budget", "sessions"),
+        ("title", "Bali"),
+        ("skill", "revue"),
+        ("mcp", "logs redmine"),
+        ("note", "Essai"),
+    ] {
+        assert!(matches!(plan(cmd, arg), Intent::Direct), "{cmd}");
+    }
+    for (cmd, arg) in [
+        ("purge", ""),
+        ("restart", ""),
+        ("mode", "auto"),
+        ("budget", "session 5"),
+        ("upgrade", "install"),
+        ("run", "review"),
+        ("mission", "stop"),
+        ("dream", ""),
+        ("skill", "rollback revue"),
+    ] {
+        assert!(matches!(plan(cmd, arg), Intent::Confirm), "{cmd}");
+    }
+    let mut a = State::new();
+    assert!(intercept(&mut a, "/title"));
+    assert_eq!(a.threads[0].draft, "/title ");
+    assert!(a.modal.is_none());
+    assert!(intercept(&mut a, "/models deepseek"));
+    assert_eq!(a.modal.as_deref(), Some("router/deepseek"));
 }

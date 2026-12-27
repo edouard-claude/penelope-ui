@@ -30,6 +30,7 @@ special = {
     'wf.run':'Workflows › Lancer ou /run',
     'wf.trace':'Workflows › Suivi de l’exécution',
     'wf.control':'Workflows › Pause, reprise, décision et arrêt',
+    'mem.note':'Commande /note › Journal du jour',
     'mem.remember':'Commande /retiens',
     'mem.forget_session':'Commande /forget avec confirmation',
     'mem.document':'Commande /mien avec confirmation de l’auteur',

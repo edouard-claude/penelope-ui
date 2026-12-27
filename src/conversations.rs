@@ -2,6 +2,24 @@
 use super::*;
 
 impl State {
+    pub(super) fn rename(&mut self, session: &str, title: &str) {
+        let Some(t) = self.threads.iter_mut().find(|t| t.session == session) else {
+            return;
+        };
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 60 || title.chars().any(char::is_control) {
+            self.error = "Choisis un titre sur une ligne, de 1 à 60 caractères.".into();
+            return;
+        }
+        t.name = title.into();
+        self.link.titles.insert(session.into(), title.into());
+        self.save_metadata();
+        if self.link.routing {
+            // Métadonnée du compagnon, jamais une consigne de chat ni un ordre au Mac.
+            self.link.queue.push(serde_json::json!({"op":"note","id":live::id(),"session":"ui-titles-v1","name":session,"value":title}));
+            self.link.status = "Envoi…".into();
+        }
+    }
     fn idle(&self, i: usize) -> bool {
         let d = &self.threads[i];
         d.posts.is_empty()
@@ -116,7 +134,7 @@ pub(super) fn ThreadMenu(session: String) -> Element {
         }else if rename(){
             input{class:"field",aria_label:"Titre du fil",maxlength:"60",value:"{title}",oninput:move |e|title.set(e.value())}
             button{class:"primary",disabled:title().trim().is_empty(),onclick:move |_|{
-                let mut x=s.write();let key=x.threads[i].session.clone();let name=title().trim().to_owned();x.threads[i].name=name.clone();x.link.titles.insert(key,name);x.save_metadata();x.modal=None;
+                let mut x=s.write();x.thread(i);actions::select(&mut x,"title",title().trim());
             },"Enregistrer"}
         }else{
             button{class:"wide",onclick:move |_|s.write().thread(i),Icon{name:"message-square"}"Ouvrir le fil"}
@@ -187,7 +205,7 @@ pub(super) fn initial() -> State {
     state
 }
 impl State {
-    fn save_metadata(&mut self) {
+    pub(super) fn save_metadata(&mut self) {
         #[cfg(feature = "desktop")]
         if !cfg!(test) && self.write_metadata().is_err() {
             self.error = "Modification temporaire · stockage local indisponible".into()

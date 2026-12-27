@@ -162,13 +162,44 @@ fn rows(v: &Value) -> &[Value] {
 pub fn Panel() -> Element {
     let mut open = use_context::<Signal<bool>>();
     let mut ui = use_context_provider(|| Signal::new(View::default()));
-    let mut target = use_context::<Signal<Option<usize>>>();
+    let mut pending = use_signal(|| None::<(usize, String)>);
+    let mut target = use_context::<Signal<Option<(usize, String)>>>();
     use_effect(move || {
         let requested = target.write().take();
-        if let Some(i) = requested {
+        if let Some((i, args)) = requested {
+            if !args.is_empty() {
+                pending.set(Some((i, args)))
+            }
             switch(ui, i)
         } else if !cfg!(feature = "apple-shell") {
             switch(ui, 0);
+        }
+    });
+    use_effect(move || {
+        if ui.read().busy {
+            return;
+        }
+        let Some((i, args)) = pending.write().take() else {
+            return;
+        };
+        if ui.peek().tab != i || ui.peek().data.is_null() {
+            return;
+        }
+        let parts = args.split_whitespace().collect::<Vec<_>>();
+        match (i, parts.as_slice()) {
+            (0, [name]) => invoke(ui, "mcp.show", json!({"name":name})),
+            (0, ["auth", name]) => invoke(ui, "mcp.auth", json!({"name":name})),
+            (0, ["test", name]) => ask(
+                ui,
+                "mcp.test",
+                name,
+                "Tester et éventuellement appeler un outil de",
+            ),
+            (0, ["restart", name]) => ask(ui, "mcp.restart", name, "Redémarrer"),
+            (0, ["enable", name]) => ask(ui, "mcp.enable", name, "Activer"),
+            (0, ["disable", name]) => ask(ui, "mcp.disable", name, "Désactiver"),
+            (1, ["rm", name]) => ask(ui, "secret.rm", name, "Supprimer le secret"),
+            _ => {}
         }
     });
     let v = ui.read();

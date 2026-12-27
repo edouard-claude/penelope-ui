@@ -16,12 +16,14 @@ pub fn Command(name: String, arg: String) -> Element {
     let thread = a.threads[a.ti].session.clone();
     let enabled = actions::controls(&a);
     let server = name == "p";
-    let forget = name == "forget";
+    let one = name == "oublie";
+    let forget = name == "forget" || one;
     let import = name == "mien";
     let list = forget && selected().is_empty();
     let title = match name.as_str() {
         "mien" => "Document rédigé par moi",
         "retiens" => "Retenir en mémoire de fond",
+        "oublie" => "Oublier un souvenir",
         "forget" => "Oublier les souvenirs d’une session",
         _ => "Prompts MCP",
     };
@@ -31,6 +33,22 @@ pub fn Command(name: String, arg: String) -> Element {
         params["filename"] = json!(filename);
         params["data"] = json!(encoded);
     }
+    let initial = params.clone();
+    let autoload = enabled && (list || server);
+    use_future(move || {
+        let packet = initial.clone();
+        async move {
+            if !autoload {
+                return;
+            }
+            busy.set(true);
+            match actions::call(packet).await {
+                Ok(v) => response.set(v),
+                Err(e) => error.set(e.into()),
+            }
+            busy.set(false);
+        }
+    });
     #[cfg(feature = "apple-shell")]
     use_drop(|| {
         let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
@@ -58,15 +76,15 @@ pub fn Command(name: String, arg: String) -> Element {
             }else if !forget{
                 textarea{class:"field",disabled:busy(),placeholder:if server{"Serveur prompt paramètre=valeur"}else{"Information à retenir, sans secret"},value:"{value}",oninput:move|e|{value.set(e.value());confirmed.set(false);response.set(Value::Null);}}
             }
-            if let Some(rows)=response.read().as_array(){
+            if let Some(rows)=response.read().as_array(){if rows.is_empty(){small{"Aucun résultat"}}
                 for row in rows{
                     button{class:"wide",disabled:busy(),onclick:{
-                        let label=row[if forget{"id"}else{"name"}].as_str().unwrap_or_default().to_owned();
+                        let label=row[if one{"uid"}else if forget{"id"}else{"name"}].as_str().unwrap_or_default().to_owned();
                         move|_|{
-                            if forget{selected.set(label.clone())}else{let text=value();value.set(format!("{}{} ",text.trim_start(),label));response.set(Value::Null)}
+                            if forget{selected.set(label.clone())}else{let text=value();value.set(format!("{} {} ",text.trim(),label).trim_start().to_string());response.set(Value::Null)}
                             confirmed.set(false);
                         }
-                    },{row["title"].as_str().or(row["name"].as_str()).or(row["id"].as_str()).unwrap_or("Session")} if forget&&selected()==row["id"]{" ✓"}}
+                    },{row["text"].as_str().or(row["title"].as_str()).or(row["name"].as_str()).or(row["id"].as_str()).unwrap_or("Session")} if forget&&selected()==row[if one{"uid"}else{"id"}]{" ✓"}}
                 }
             }else if let Some(text)=response.read()["text"].as_str(){
                 p{"Contenu fourni par le serveur MCP. Vérifie-le avant l’envoi au modèle."}
@@ -77,7 +95,7 @@ pub fn Command(name: String, arg: String) -> Element {
                     a.thread(ti);
                 }},"Préparer dans le chat"}
             }else if !response.read().is_null(){tools::Results{value:response()}}
-            if confirmed(){p{class:"warn",if forget{"Effacer les souvenirs issus de cette session ? L’historique du chat restera intact."}else if import{"Je confirme être l’auteur de ce document."}else{"Enregistrer cette information sur le Mac ?"}}}
+            if confirmed(){p{class:"warn",if one{"Effacer uniquement le souvenir sélectionné ?"}else if forget{"Effacer les souvenirs issus de cette session ? L’historique du chat restera intact."}else if import{"Je confirme être l’auteur de ce document."}else{"Enregistrer cette information sur le Mac ?"}}}
             if !error.read().is_empty(){p{class:"warn","{error}"}}
             div{class:"row actions",
                 if !write || response.read().is_null()||response.read().is_array(){

@@ -105,6 +105,36 @@ impl State {
                 }
             }
         }
+        // Le dernier renommage non acquitté prime sur un ancien instantané.
+        let mut changed = false;
+        for entry in self.link.notes.iter().chain(&self.link.queue) {
+            if entry["session"] != "ui-titles-v1" {
+                continue;
+            }
+            let (Some(key), Some(value)) = (entry["name"].as_str(), entry["value"].as_str()) else {
+                continue;
+            };
+            if self.link.removed.contains(key)
+                || value.trim().is_empty()
+                || value.chars().count() > 60
+                || value.chars().any(char::is_control)
+            {
+                continue;
+            }
+            if let Some(t) = self.threads.iter_mut().find(|t| t.session == key)
+                && t.name != value
+            {
+                t.name = value.to_owned();
+                changed = true;
+            }
+            if self.link.titles.get(key).is_none_or(|old| old != value) {
+                self.link.titles.insert(key.into(), value.into());
+                changed = true;
+            }
+        }
+        if changed {
+            self.save_metadata()
+        }
         let mut status = "À jour";
         let mut source = "JetStream";
         for t in v["turns"].as_array().into_iter().flatten() {

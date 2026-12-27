@@ -51,7 +51,7 @@ final class PhoneSettings {
     generation = UUID()
     let current = generation
     if (packet["params"] as? [String:Any])?["background"] as? Bool == true,
-       Date() >= authorizedUntil { reply(["error":"auth"]); return }
+       Date() >= authorizedUntil { finish(["error":"auth"]); return }
     let document = (packet["params"] as? [String:Any])?["name"] as? String == "mien"
     DispatchQueue.main.asyncAfter(deadline:.now() + (document ? 770 : 22)){[weak self] in
       guard let self, self.generation == current, self.callback != nil else { return }

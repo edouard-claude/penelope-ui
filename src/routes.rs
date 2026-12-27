@@ -30,9 +30,9 @@ fn engine_follows_presence_only() {
     assert_eq!(engine(None, ""), "Connexion…");
 }
 #[component]
-pub fn Picker() -> Element {
+pub fn Picker(initial: String) -> Element {
     let mut s = store();
-    let mut query = use_signal(String::new);
+    let mut query = use_signal(|| initial);
     let catalog::Source { state, mut request } = use_context::<catalog::Source>();
     let data = state.read();
     let status = data.status();
@@ -81,11 +81,11 @@ pub fn Picker() -> Element {
 
 #[component]
 pub fn MacSettings() -> Element {
-    let mut target = use_context::<Signal<Option<usize>>>();
+    let mut target = use_context::<Signal<Option<(usize, String)>>>();
     let mut preferences = use_context::<Signal<bool>>();
     rsx! {
         button{title:"Modèles et routage du Mac",onclick:move |_|{
-            target.set(Some(3));preferences.set(true);
+            target.set(Some((3,String::new())));preferences.set(true);
         },Icon{name:"sliders-horizontal"}"Modèles du Mac"}
     }
 }

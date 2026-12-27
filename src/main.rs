@@ -95,6 +95,9 @@ struct State {
     light: bool,
     query: Option<String>,
     error: String,
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
+    command: Option<actions::Request>,
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
     modal: Option<String>,
     flows: Vec<Flow>,
     fi: usize,
@@ -152,6 +155,7 @@ impl State {
             light: false,
             query: None,
             error: String::new(),
+            command: None,
             modal: None,
             flows,
             fi: 0,
@@ -194,6 +198,7 @@ impl State {
     fn nav(&mut self, p: Page) {
         self.drawer = 0;
         self.page = p;
+        self.command = None;
         self.query = None;
         self.error.clear();
         self.pending = None;
@@ -329,7 +334,7 @@ fn App() -> Element {
     let mut s = use_context_provider(|| Signal::new(conversations::initial()));
     #[cfg(feature = "apple-shell")]
     mobile::use_apple(s);
-    use_context_provider(|| Signal::new(None::<usize>));
+    use_context_provider(|| Signal::new(None::<(usize, String)>));
     let mut preferences = use_context_provider(|| Signal::new(false));
     #[cfg(feature = "apple-shell")]
     use_future(move || async move {
@@ -460,6 +465,9 @@ fn App() -> Element {
                         }
                     }
                     if p == Chat {
+                        if let Some(req) = &a.command {
+                            actions::ReplyCard {key:"{req.id}",req:req.clone()}
+                        }
                         panels::Composer {}
                     }
                 }
