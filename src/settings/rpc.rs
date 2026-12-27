@@ -1,0 +1,419 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::{
+        fs::{FileTypeExt, MetadataExt},
+        net::UnixStream,
+    },
+    path::PathBuf,
+    time::Duration,
+};
+
+pub(super) type Reply = Result<Value, &'static str>;
+
+pub(super) fn local(method: &str, params: Value) -> Reply {
+    if method == "ui.command" {
+        return super::dispatch::run(params);
+    }
+    let home = PathBuf::from(std::env::var_os("HOME").ok_or("Dossier personnel introuvable")?);
+    let state = std::env::var_os("PENELOPE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("Library/Application Support/Penelope"))
+        .join("state");
+    let offline = "Moteur local indisponible. Vérifie que le daemon est démarré.";
+    let owner = home.metadata().map_err(|_| offline)?.uid();
+    for file in ["rpc.sock", "rpc.token"] {
+        let info = fs::symlink_metadata(state.join(file)).map_err(|_| offline)?;
+        if info.uid() != owner
+            || info.mode() & 0o077 != 0
+            || !(if file == "rpc.sock" {
+                info.file_type().is_socket()
+            } else {
+                info.is_file()
+            })
+        {
+            return Err("Accès refusé. Vérifie les permissions de la socket et du jeton.");
+        }
+    }
+    let mut socket = UnixStream::connect(state.join("rpc.sock")).map_err(|_| offline)?;
+    let limit = Some(Duration::from_secs(if method == "mem.document" {
+        750
+    } else {
+        30
+    }));
+    socket.set_read_timeout(limit).map_err(|_| offline)?;
+    socket.set_write_timeout(limit).map_err(|_| offline)?;
+    let auth = fs::read_to_string(state.join("rpc.token")).map_err(|_| offline)?;
+    if auth.trim().is_empty() {
+        return Err(offline);
+    }
+    let packet = json!({"jsonrpc":"2.0","id":1,"auth":auth.trim(),"method":method,"params":params});
+    let unknown = "Réponse manquante. Actualise avant de réessayer.";
+    serde_json::to_writer(&mut socket, &packet).map_err(|_| unknown)?;
+    socket.write_all(b"\n").map_err(|_| unknown)?;
+    let mut line = Vec::new();
+    BufReader::new(socket)
+        .take(8 * 1024 * 1024)
+        .read_until(b'\n', &mut line)
+        .map_err(|_| unknown)?;
+    let mut reply: Value = serde_json::from_slice(&line).map_err(|_| unknown)?;
+    if reply["id"] != 1 || reply["jsonrpc"] != "2.0" {
+        return Err(unknown);
+    }
+    // Les erreurs brutes peuvent reprendre une valeur saisie.
+    if reply.get("result").is_none() {
+        if reply["error"]["message"]
+            .as_str()
+            .is_some_and(|s| s.contains("owner.telegram_user_id est obligatoire"))
+        {
+            return Err("Renseigne ton identifiant Telegram dans Configuration.");
+        }
+        return Err(match method {
+            "secret.set" => "Écriture refusée. Vérifie le nom et l’accès au trousseau.",
+            "mcp.add" | "mcp.edit" => {
+                "Déclaration refusée. Vérifie le nom, les champs et leur type."
+            }
+            "config.set" => "Paramètre refusé. Vérifie le chemin, la valeur et son type.",
+            _ => "Action refusée par le moteur local.",
+        });
+    }
+    Ok(reply["result"].take())
+}
+pub async fn call(method: &'static str, params: Value) -> Reply {
+    tokio::task::spawn_blocking(move || local(method, params))
+        .await
+        .map_err(|_| "Lecture interrompue")?
+}
+#[test]
+#[ignore = "requiert le daemon local"]
+fn read_live() {
+    for m in super::SECTIONS {
+        assert!(local(m.2, json!({})).is_ok(), "{}", m.2);
+    }
+    assert!(local("secret.backend", json!({})).unwrap()["backend"].is_string());
+}
+
+#[test]
+#[ignore = "daemon jetable avec secrets sur fichier uniquement"]
+fn disposable() {
+    assert_eq!(std::env::var("PENELOPE_SECRETS").as_deref(), Ok("file"));
+    let dir = PathBuf::from(std::env::var_os("PENELOPE_HOME").unwrap());
+    assert!(dir.join(".disposable-ui-test").is_file());
+    assert_ne!(
+        dir,
+        PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join("Library/Application Support/Penelope")
+    );
+    assert!(local("secret.list", json!({})).unwrap() == json!([]));
+    local("model.set", json!({"target":"primary","model":"fast"})).unwrap();
+    assert_eq!(
+        local("model.list", json!({})).unwrap()["primary"]["label"],
+        "fast"
+    );
+    local(
+        "config.set",
+        json!({"path":"models.routing.hybrid.cloud","value":"openrouter:test/test"}),
+    )
+    .unwrap();
+    local(
+        "config.set",
+        json!({"path":"models.routing.hybrid.max_usd_per_million","value":2.0}),
+    )
+    .unwrap();
+    local(
+        "config.set",
+        json!({"path":"models.routing.hybrid.mode","value":"balanced"}),
+    )
+    .unwrap();
+    assert_eq!(
+        local("config.get", json!({})).unwrap()["models"]["routing"]["hybrid"]["mode"],
+        "balanced"
+    );
+    local(
+        "config.set",
+        json!({"path":"models.routing.hybrid.mode","value":"local_only"}),
+    )
+    .unwrap();
+    assert_eq!(
+        local(
+            "ui.command",
+            json!({"name":"tool","operation":"model.route_test","input":"bonjour"})
+        )
+        .unwrap()["reason"],
+        "local_only"
+    );
+    let run = |method: &str, arg: &str| {
+        local(
+            "ui.command",
+            json!({"name":"tool","operation":method,"input":arg}),
+        )
+        .unwrap_or_else(|e| panic!("{method} : {e}"))
+    };
+    for m in [
+        "session.list",
+        "wf.runs",
+        "wf.worktrees",
+        "schedule.list",
+        "config.status",
+        "jobs",
+        "intent.list",
+        "approvals",
+        "policies",
+        "audit.verify",
+        "history.verify",
+        "mem.candidates",
+    ] {
+        run(m, "");
+    }
+    let workflows = run("wf.list", "");
+    if let Some(id) = workflows[0]["id"].as_str() {
+        run("wf.show", id);
+        assert!(run("wf.validate", id)["valid"].is_boolean());
+        let schedule = run("schedule.add", &format!("08:15|{id}"));
+        let key = schedule["id"].as_str().unwrap();
+        for op in ["schedule.pause", "schedule.resume", "schedule.rm"] {
+            run(op, key);
+        }
+    }
+    let question = run("onboard.next", "");
+    let q = &question["question"];
+    assert!(q["n"].is_number());
+    let step = local(
+        "ui.command",
+        json!({"name":"welcome_answer","rel":q["rel"],"n":q["n"],"input":""}),
+    )
+    .unwrap();
+    assert_ne!(step["question"]["n"], q["n"]);
+    let name = "ui-test-case";
+    let p = json!({"name":name});
+    local("secret.set", json!({"name":name,"value":"dummy"})).unwrap();
+    assert!(
+        local("secret.list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .contains(&json!(name))
+    );
+    local("secret.rm", p.clone()).unwrap();
+    local("mcp.add",json!({"config":{"name":name,"transport":"stdio","command":"/usr/bin/false","enabled":false}})).unwrap();
+    local("mcp.edit", json!({"name":name,"patch":{"timeout":"37s"}})).unwrap();
+    assert_eq!(
+        local("mcp.show", p.clone()).unwrap()["config"]["timeout"],
+        "37s"
+    );
+    local("mcp.rm", p).unwrap();
+    local(
+        "config.set",
+        json!({"path":"owner.telegram_user_id","value":12345}),
+    )
+    .unwrap();
+    local(
+        "config.set",
+        json!({"path":"owner.timezone","value":"Asia/Bangkok"}),
+    )
+    .unwrap();
+    assert_eq!(
+        local("config.get", json!({})).unwrap()["owner"]["timezone"],
+        "Asia/Bangkok"
+    );
+}
+
+fn allowed(method: &str) -> bool {
+    super::SECTIONS.iter().any(|entry| entry.2 == method)
+        || matches!(
+            method,
+            "ui.command"
+                | "secret.backend"
+                | "secret.set"
+                | "secret.rm"
+                | "mcp.show"
+                | "mcp.test"
+                | "mcp.add"
+                | "mcp.edit"
+                | "mcp.enable"
+                | "mcp.disable"
+                | "mcp.restart"
+                | "mcp.rm"
+                | "mcp.auth"
+                | "config.reload"
+                | "config.set"
+                | "hooks.edit"
+                | "model.set"
+                | "skill.reload"
+        )
+}
+// Les champs masqués restent sur le Mac. Les références du trousseau sont
+// réinjectées localement lors d’une modification partielle des en-têtes.
+pub(super) fn mask(path: &str, v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            for (k, val) in map {
+                mask(&format!("{path}.{k}"), val)
+            }
+        }
+        Value::Array(values) => {
+            for val in values {
+                mask(path, val)
+            }
+        }
+        _ if v.is_string() && super::forms::visible(path, v) == "•••" => *v = json!("•••"),
+        _ => {}
+    }
+}
+fn restore_maps(params: &mut Value, old: &Value) {
+    for field in ["env", "headers"] {
+        if let Some(map) = params["patch"]
+            .get_mut(field)
+            .and_then(Value::as_object_mut)
+        {
+            map.retain(|key, value| {
+                if value == "•••" {
+                    let Some(before) = old[field].get(key) else {
+                        return false;
+                    };
+                    *value = before.clone();
+                }
+                true
+            });
+        }
+    }
+}
+fn subset(value: &mut Value, fields: &[&str]) {
+    if let Some(obj) = value.as_object_mut() {
+        obj.retain(|key, _| fields.contains(&key.as_str()));
+    }
+}
+fn phone_request(mut packet: Value) -> Value {
+    let method = packet["method"].take();
+    let method = method.as_str().unwrap_or_default();
+    if !allowed(method) || !packet["params"].is_object() {
+        return json!({"error":"refused"});
+    }
+    let mut params = packet["params"].take();
+    if method == "ui.command"
+        && params["name"] == "tool"
+        && crate::tools::desktop_only(params["operation"].as_str().unwrap_or_default())
+    {
+        return json!({"error":"refused"});
+    }
+    if method == "mcp.edit"
+        && (params["patch"]["env"].is_object() || params["patch"]["headers"].is_object())
+    {
+        let Ok(current) = local("mcp.show", json!({"name":params["name"]})) else {
+            return json!({"error":"refused"});
+        };
+        restore_maps(&mut params, &current["config"]);
+    }
+    match local(method, params) {
+        Ok(mut data) => {
+            match method {
+                "mcp.show" => {
+                    subset(&mut data, &["config", "tools"]);
+                    mask("", &mut data["config"]);
+                    for key in ["env", "headers"] {
+                        if let Some(map) = data["config"][key].as_object_mut() {
+                            for value in map.values_mut() {
+                                *value = json!("•••");
+                            }
+                        }
+                    }
+                }
+                "mcp.test" => subset(&mut data, &["ok", "tools", "ms", "auth_required"]),
+                "mcp.list" => {
+                    if let Some(list) = data["servers"].as_array_mut() {
+                        for server in list {
+                            subset(server, &["name", "state", "transport", "tools"]);
+                        }
+                    }
+                    if let Some(list) = data["invalid"].as_array_mut() {
+                        for file in list {
+                            subset(file, &["file"]);
+                        }
+                    }
+                }
+                "config.get" => mask("", &mut data),
+                "hooks.list" => {
+                    subset(&mut data, &["hooks", "invalid"]);
+                    if let Some(hooks) = data["hooks"].as_array_mut() {
+                        for hook in hooks {
+                            subset(hook, &["name"]);
+                        }
+                    }
+                }
+                "model.list" => subset(
+                    &mut data,
+                    &[
+                        "profile",
+                        "primary",
+                        "roles",
+                        "voice_roles",
+                        "routing",
+                        "aliases",
+                    ],
+                ),
+                "status" => subset(
+                    &mut data,
+                    &[
+                        "version",
+                        "uptime_s",
+                        "config_generation",
+                        "sessions_active",
+                        "runs_active",
+                    ],
+                ),
+                "mcp.auth" => subset(&mut data, &["server", "url", "authorized"]),
+                "ui.command" | "secret.backend" | "secret.list" | "skill.list" | "usage"
+                | "vault.check" => {}
+                _ => {
+                    data =
+                        json!({"warnings":data["warnings"].as_array().map(|w|vec![true;w.len()])})
+                }
+            }
+            json!({"result":data})
+        }
+        Err(e) if e.contains("Telegram") => json!({"error":"owner"}),
+        Err(_) => json!({"error":"refused"}),
+    }
+}
+pub(crate) fn serve_phone() {
+    let Ok(packet) = serde_json::from_reader(std::io::stdin().take(262145)) else {
+        return;
+    };
+    let _ = serde_json::to_writer(std::io::stdout(), &phone_request(packet));
+}
+#[test]
+fn no_general_rpc() {
+    for method in [
+        "backup",
+        "shutdown",
+        "skill.install",
+        "config.set",
+        "shell_exec",
+    ] {
+        assert_eq!(
+            phone_request(
+                json!({"method":"ui.command","params":{"name":"tool","operation":method}})
+            )["error"],
+            "refused"
+        );
+    }
+    for m in [
+        "chat.send",
+        "secret.get",
+        "backup",
+        "shell_exec",
+        "job.attach",
+    ] {
+        assert!(!allowed(m))
+    }
+}
+#[test]
+fn masked_maps() {
+    let mut value = json!({"providers":{"local":{"api_key":"test"}},"telegram":{"token":"test"}});
+    mask("", &mut value);
+    assert!(!value.to_string().contains("test"));
+    let mut params = json!({"patch":{"env":{"OLD":"•••","NEW":"new"}}});
+    restore_maps(&mut params, &json!({"env":{"OLD":"old"}}));
+    assert_eq!(params["patch"]["env"], json!({"OLD":"old","NEW":"new"}));
+}

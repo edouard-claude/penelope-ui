@@ -1,0 +1,150 @@
+.phonebar,.phonenav,.scrim,.phone-sections,.phone-settings{display:none}
+.desktop-sections{display:contents}
+@media (max-width:940px){
+ #shell{--bottom:calc(64px + env(safe-area-inset-bottom));--top:env(safe-area-inset-top);font-family:-apple-system,system-ui,sans-serif;--touch:44px;height:100dvh;padding-top:var(--top);font-size:15px}
+ #shell.apple-shell{--bottom:0px;--top:0px}
+ #app{height:calc(100dvh - var(--bottom) - var(--top));width:100%;position:relative}
+ #shell main{overflow:hidden;width:100%;height:100%}
+ #shell main>header,#shell footer,#shell.apple-shell .phonenav{display:none}
+ .phonebar{display:flex;align-items:center;padding:0 6px;flex:none;height:49px;border-bottom:1px solid var(--line);background:var(--bg);gap:2px}
+ .phonebar .cut{font-weight:620;font-size:16px;letter-spacing:-.35px;max-width:52%}
+ .phonebar button svg,.phonenav button svg{width:20px;height:20px;color:inherit}
+ .demo{margin-left:6px;padding:2px 7px;font-size:11px;font-weight:550;background:var(--sel);color:var(--accent);border-radius:12px}
+ .phonenav{display:flex;position:fixed;bottom:0;width:100%;height:var(--bottom);background:var(--bar);border-top:1px solid var(--line);padding:4px 5px env(safe-area-inset-bottom)}
+ .phonenav button{flex:1;flex-direction:column;justify-content:center;font-size:11px;gap:4px;padding:2px;color:var(--mut);font-weight:500}
+ .phonenav .selected{color:var(--accent)}
+ #shell button:where(:not(.port,.wiretag,.node)){min-height:var(--touch);min-width:var(--touch);justify-content:center;touch-action:manipulation}
+ #shell button.pick,#shell button.wide,#shell aside .side button,#shell aside .phone-settings{justify-content:flex-start;text-align:left}
+ #shell aside .side button>.ico,#shell aside .phone-settings>.ico{width:18px;flex:none}
+ #shell article .ins button.wide{justify-content:flex-start;text-align:left;gap:11px}
+ #shell article .ins button.wide>.ico{width:18px;flex:none}
+ #shell article .ins .pile{justify-content:flex-start}
+ #shell button.primary{font-weight:600;border-radius:12px}
+ #shell .scrim{display:block;position:absolute;inset:0;z-index:3;background:#0505118c;border-radius:0}
+ #shell aside{display:none;position:absolute;inset:0 auto 0 0;width:min(85vw,345px);z-index:5}
+ #shell.show-left aside{display:flex}
+ #shell .desktop-sections{display:none}
+ #shell .phone-sections{display:contents}
+ #shell aside .phone-settings{display:flex;gap:11px;padding:0 8px;margin:5px 10px;font-weight:500}
+ #shell article{display:none;position:absolute;inset:0 0 0 auto;width:min(88vw,370px);height:100%;background:var(--bg);border-left:1px solid var(--line);z-index:6;overflow:hidden;box-shadow:-10px 0 36px #0002}
+ #shell.show-right article{display:flex}
+ @media(prefers-reduced-motion:no-preference){
+  #shell.show-left aside{animation:enter-left .18s ease-out}
+  #shell.show-right article{animation:enter-right .18s ease-out}
+ }
+ @keyframes enter-left{from{transform:translateX(-100%)}}
+ @keyframes enter-right{from{transform:translateX(100%)}}
+ #shell article .tabs{height:56px;flex:none;padding:0 10px 0 20px}
+ #shell .ins{padding:0 20px 24px}
+ #shell .ins p,#shell .ins .log,.ins small,#shell .sourceq{font-size:14px}
+ #shell .tabs b{font-size:17px}
+ #shell .ins .field,#shell input,#shell textarea,#shell select,#shell .composer select{font-size:16px;line-height:1.45}
+ .dashboard .wrap.conversation{padding:20px 17px 40px;font-size:15px}
+ #shell .visual .wrap,#shell.visual .conversation.wrap{padding:0}
+ #shell .conversation h1{font-size:29px;letter-spacing:-.9px;margin-bottom:6px}
+ #shell .conversation h1+small{display:none}
+ #shell .conversation>.row:first-child{justify-content:space-between;align-items:center}
+ #shell .askwf{border-radius:18px;margin:17px 0 22px;padding:14px}
+ #shell .askwf textarea{height:calc(6 * 1.45em);margin:10px 0;display:block;line-height:1.45}
+ .askwf .row:first-child small{display:none}
+ #shell .askwf button{padding:8px 11px;font-size:14px}
+ .wf-title{font-size:13px;letter-spacing:0}
+ #shell .flowrow{padding:9px 0 9px 7px;gap:0}
+ #shell .flowrow .pick{gap:10px;flex-wrap:nowrap;padding:4px}
+ #shell .flowrow .pick .grow{min-width:0}
+ #shell .flowrow .pick b{font-size:15px;font-weight:570}
+ #shell .flowrow .pick small{font-size:13px}
+ #shell .flowrow .token{display:none}
+ #shell .flowrow .tile{width:35px;height:35px;border-radius:10px}
+ .flowrow>button:not(.pick){padding:4px}
+ .flowrow>button:not(.pick) svg{width:18px;height:18px}
+ .visual .wfbar{gap:1px;padding:5px 8px;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+ .visual .wfbar .field{width:0;min-width:0;flex:1;padding:6px 8px;max-width:unset}
+ .visual .wfbar>.ico,.visual .wfbar .crumb,.visual .wfbar button[title="Retour au chat"]{display:none}
+ #shell .wfbar button{font-size:13px;gap:4px;padding:6px 8px}
+ #shell .wfbar .token{display:none}
+ #shell .surface #plane{scale:1}
+ .visual .surface .floatbar{left:50%;bottom:8px;transform:translateX(-50%);border-radius:25px;padding:1px 6px;max-width:98%}
+ #shell .surface .port:before,#shell .surface .wiretag:before{content:"";position:absolute;inset:-14px;border-radius:50%}
+ #shell .surface .node{touch-action:none}
+ #shell .surface .wiretag{font-size:13px}
+ #shell #hint{display:flex;padding:7px 12px;font-size:12px;line-height:1.4;min-height:44px;flex-wrap:wrap;gap:5px}
+ #shell #hint button{font-size:14px}
+ #shell #hint .grow{min-width:110px;white-space:normal}
+ #shell .dialog{width:100%;max-height:92dvh;border-bottom-left-radius:0;border-bottom-right-radius:0;padding:20px 18px 32px}
+ #shell .shade{align-items:end}
+ #shell .composer{margin:4px auto 10px;padding:10px;width:calc(100% - 20px)}
+ #shell .composer .row{gap:0;flex-wrap:nowrap}
+ #shell .composer select{font-size:13px;min-width:65px;max-width:130px}
+ #shell .message{font-size:16px;line-height:1.48;margin-left:0}
+ #shell .chart{padding:12px}
+ #shell .job{gap:6px;padding:14px 6px}
+ #shell .job .cut small{font-size:13px}
+ #shell .bar{gap:6px;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}
+ #shell .bar button{font-size:13px;padding:6px 9px;white-space:nowrap}
+ #shell .composer textarea{height:50px}
+ #shell .toast{max-width:92%;bottom:calc(var(--bottom) + 12px);width:max-content}
+ #shell .scroll{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ #shell .side button{font-size:16px}
+ #shell .brand{height:56px}
+}
+@media (max-height:530px) and (orientation:landscape){
+ #shell .phonebar{height:44px}
+ #shell .surface .floatbar{left:6px;transform:none;flex-direction:column;max-height:100%;overflow:auto}
+ #shell .surface .floatbar small{display:none}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.threadRow{display:flex;align-items:center;gap:2px}
+.threadRow,.threadRow *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.threadRow button.grow{min-width:0;width:auto;flex:1}
+#shell .threadRow .threadMore{width:36px;justify-content:center;color:var(--mut);padding:0}
+#shell .danger{color:#ef807e}
+.composer{position:relative;overflow:visible}
+.slashList{display:none;position:absolute;bottom:calc(100% + 6px);left:0;right:0;z-index:2;max-height:min(260px,40vh);border-radius:16px;border:1px solid var(--line);padding:5px;background:var(--bg);box-shadow:0 6px 24px #0002}
+.composer:focus-within .slashList{display:block}
+#shell .slashList button{justify-content:flex-start;text-align:left;width:100%;gap:12px;font-size:14px;min-height:44px;padding:8px 12px}
+.slashList strong{color:var(--accent);flex:none}
+.slashList .cut{color:var(--mut);min-width:0}
+.toolList .wide{padding:17px 4px;gap:14px;border-bottom:1px solid var(--line);border-radius:0}
+.toolList .wide>.ico:first-child{color:var(--accent)}
+.toolList strong,.toolList small{display:block;text-align:left}
+.toolList small{margin-top:4px;white-space:normal;line-height:1.4}
+.emptyChat{display:grid;justify-items:center;text-align:center;gap:9px;margin:clamp(12px,17vh,155px) auto 0}
+.emptyChat h2{margin:4px 0;font-size:22px;letter-spacing:-.5px}
+.emptyChat .mark,.emptyChat .mark svg{width:42px;height:42px}
+#shell.apple-shell,#shell.apple-shell #app{height:100%}
+html:has(.apple-shell),body:has(.apple-shell),#main:has(.apple-shell){height:100%;overflow:hidden;overscroll-behavior:none}
+.apple-shell .composer{flex:none}
+@media(max-width:940px){
+ #shell .threadRow .threadMore{width:44px}
+ #shell .composer .routeLabel{font-size:13px}
+ #shell.apple-shell .phonebar .cut{max-width:62%}
+ .apple-shell .composer textarea{height:39px}
+ #shell .composer .slashList{max-height:min(235px,calc(100vh - 170px))}
+}
+.atelierGroup summary{cursor:pointer;display:flex;align-items:center;padding:0 8px;gap:11px;height:36px;border-radius:7px}
+.atelierGroup summary::-webkit-details-marker{display:none}
+.atelierGroup summary:hover{background:var(--hover)}
+.atelierGroup summary svg{color:var(--mut)}
+.atelierGroup[open] summary .ico:last-child{transform:rotate(90deg)}
+.atelierGroup button{padding-left:25px}
+@media(min-width:941px){
+ #shell .threadRow .threadMore{opacity:0;width:28px;padding:2px}
+ #shell .threadRow:hover .threadMore,#shell .threadRow:focus-within .threadMore{opacity:1}
+ .emptyChat h2{font-size:28px}
+ .emptyChat small{font-size:13px}
+ .emptyChat .mark,.emptyChat .mark svg{width:52px;height:52px}
+ .composer{margin-bottom:24px;box-shadow:0 3px 18px #0001}
+}
+.toolForm{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:14px 0;overflow-wrap:anywhere}
+.toolForm h3{margin:0}
+#shell .toolForm>button{justify-self:start}
+#shell .toolMore,#shell .toolLine{justify-content:flex-start;text-align:left;min-height:36px}
+#shell .toolMore{color:var(--accent);width:auto;margin:10px 0 6px}
+.factItem{padding:12px 0;border-bottom:1px solid var(--line)}
+.facts details{margin:6px 0;padding-left:10px;border-left:1px solid var(--line)}
+.facts summary{cursor:pointer;color:var(--accent)}
+.fact{display:grid;grid-template-columns:minmax(80px,28%) 1fr;gap:10px;padding:5px 0;line-height:1.45}
+.factText{white-space:pre-wrap;user-select:text}
+@media(max-width:940px){#shell .toolMore,#shell .toolLine{min-height:44px}}

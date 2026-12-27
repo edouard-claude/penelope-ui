@@ -1,0 +1,373 @@
+[
+ [
+  "new",
+  "Session",
+  "Nouvelle session, éventuellement nommée",
+  "/new refonte facturation",
+  "SESSION_NEW"
+ ],
+ [
+  "sessions",
+  "Session",
+  "Liste les sessions",
+  "/sessions",
+  "SESSION_LIST"
+ ],
+ [
+  "switch",
+  "Session",
+  "Bascule vers une session",
+  "/switch s_01J8",
+  "SESSION_SWITCH"
+ ],
+ [
+  "title",
+  "Session",
+  "Renomme la session",
+  "/title Refonte du site",
+  "SESSION_TITLE"
+ ],
+ [
+  "close",
+  "Session",
+  "Ferme une session et vide sa file",
+  "/close",
+  "SESSION_CLOSE"
+ ],
+ [
+  "purge",
+  "Session",
+  "Efface le contenu d'une session (RGPD)",
+  "/purge s_01J8",
+  "SESSION_PURGE"
+ ],
+ [
+  "fork",
+  "Session",
+  "Duplique la session courante",
+  "/fork",
+  "SESSION_FORK"
+ ],
+ [
+  "rewind",
+  "Session",
+  "Revient en arrière de n tours",
+  "/rewind 2",
+  "SESSION_REWIND"
+ ],
+ [
+  "compact",
+  "Session",
+  "Force une compaction",
+  "/compact",
+  "SESSION_COMPACT"
+ ],
+ [
+  "export",
+  "Session",
+  "Exporte la session",
+  "/export",
+  "SESSION_EXPORT"
+ ],
+ [
+  "stop",
+  "Session",
+  "Arrête la génération en cours",
+  "/stop",
+  "CHAT_STOP"
+ ],
+ [
+  "model",
+  "Modèles",
+  "Modèle de la session, à choisir en un bouton",
+  "/model",
+  "SESSION_MODEL"
+ ],
+ [
+  "models",
+  "Modèles",
+  "Catalogue filtrable",
+  "/models deepseek",
+  "MODEL_LIST"
+ ],
+ [
+  "projet",
+  "Session",
+  "Sujet de travail de la session : la mémoire d'office s'y limite",
+  "/projet fidelatoo",
+  "SESSION_PROJECT"
+ ],
+ [
+  "mission",
+  "Session",
+  "Travail d'une traite jusqu'au critère de fin : objectif, puis `--check` ; sans argument, l'état ; `stop` l'arrête",
+  "/mission ajouter l'export CSV --check cargo test",
+  "MISSION_START"
+ ],
+ [
+  "mode",
+  "Session",
+  "Ce qui part sans demande : tout demander, lectures libres, tout sauf le destructif",
+  "/mode auto",
+  "SESSION_MODE"
+ ],
+ [
+  "home",
+  "Session",
+  "Fait de ce sujet le foyer : les avis sans session y arriveront",
+  "/home",
+  "CONFIG_SET"
+ ],
+ [
+  "budget",
+  "Modèles",
+  "Coûts : jour, session, requêtes les plus chères",
+  "/budget sessions",
+  "USAGE"
+ ],
+ [
+  "usage",
+  "Modèles",
+  "Consommation : tokens d'entrée, cache, sortie, coût",
+  "/usage turn",
+  "USAGE"
+ ],
+ [
+  "context",
+  "Modèles",
+  "Fenêtre de contexte : remplissage, tuiles, compaction, cache",
+  "/context",
+  "CONTEXT"
+ ],
+ [
+  "audit",
+  "Mémoire",
+  "Audit de la mémoire sur 100, prochaine action",
+  "/audit",
+  "MEM_AUDIT"
+ ],
+ [
+  "accueil",
+  "Mémoire",
+  "Entretien d'accueil : profil, outils, style, limites",
+  "/accueil limites",
+  "ONBOARD_NEXT"
+ ],
+ [
+  "note",
+  "Mémoire",
+  "Note dans le journal du jour",
+  "/note le client préfère les PR courtes",
+  "MEM_SEARCH"
+ ],
+ [
+  "retiens",
+  "Mémoire",
+  "Écriture directe en mémoire",
+  "/retiens toujours répondre en français",
+  "MEM_SEARCH"
+ ],
+ [
+  "oublie",
+  "Mémoire",
+  "Recherche puis approbation de retrait",
+  "/oublie caprover",
+  "MEM_FORGET"
+ ],
+ [
+  "recall",
+  "Mémoire",
+  "Recherche explicite en mémoire",
+  "/recall déploiement",
+  "MEM_SEARCH"
+ ],
+ [
+  "appris",
+  "Mémoire",
+  "Apprentissages récents",
+  "/appris 7",
+  "MEM_LEARNED"
+ ],
+ [
+  "pratique",
+  "Mémoire",
+  "Affiche une pratique et ses exceptions",
+  "/pratique langage-backend",
+  "MEM_SHOW"
+ ],
+ [
+  "dream",
+  "Mémoire",
+  "Lance la consolidation",
+  "/dream",
+  "MEM_DREAM"
+ ],
+ [
+  "intentions",
+  "Mémoire",
+  "Liste les intentions armées",
+  "/intentions",
+  "INTENT_LIST"
+ ],
+ [
+  "mien",
+  "Mémoire",
+  "Déclare un document comme rédigé par toi",
+  "/mien",
+  "MEM_SEARCH"
+ ],
+ [
+  "forget",
+  "Mémoire",
+  "Oublie tout ce qui vient d'une session",
+  "/forget s_01J8",
+  "MEM_FORGET"
+ ],
+ [
+  "mcp",
+  "MCP",
+  "État et administration des serveurs MCP",
+  "/mcp",
+  "MCP_LIST"
+ ],
+ [
+  "p",
+  "MCP",
+  "Exécute un prompt MCP",
+  "/p redmine resume_ticket",
+  "MCP_SHOW"
+ ],
+ [
+  "skills",
+  "Skills",
+  "Liste les skills",
+  "/skills",
+  "SKILL_LIST"
+ ],
+ [
+  "skill",
+  "Skills",
+  "Administration d'une skill",
+  "/skill rollback revue-de-code",
+  "SKILL_ROLLBACK"
+ ],
+ [
+  "wf",
+  "Workflows",
+  "Liste les workflows",
+  "/wf",
+  "WF_LIST"
+ ],
+ [
+  "run",
+  "Workflows",
+  "Démarre un workflow",
+  "/run ticket-to-deploy ticket_url=…",
+  "WF_RUN"
+ ],
+ [
+  "runs",
+  "Workflows",
+  "Runs en cours et récents",
+  "/runs",
+  "WF_RUNS"
+ ],
+ [
+  "resume",
+  "Workflows",
+  "Relance un run bloqué",
+  "/resume r_01J8",
+  "WF_CONTROL"
+ ],
+ [
+  "schedules",
+  "Planification",
+  "Déclencheurs planifiés",
+  "/schedules",
+  "SCHEDULE_LIST"
+ ],
+ [
+  "approvals",
+  "HITL",
+  "Demandes en attente",
+  "/approvals",
+  "APPROVALS"
+ ],
+ [
+  "policies",
+  "HITL",
+  "Règles d'autorisation",
+  "/policies",
+  "POLICIES"
+ ],
+ [
+  "quiet",
+  "HITL",
+  "Heures silencieuses",
+  "/quiet 22:00-07:00",
+  "QUIET"
+ ],
+ [
+  "status",
+  "Système",
+  "État du daemon",
+  "/status",
+  "STATUS"
+ ],
+ [
+  "doctor",
+  "Système",
+  "Diagnostic complet",
+  "/doctor",
+  "DOCTOR"
+ ],
+ [
+  "config",
+  "Système",
+  "Configuration et générations",
+  "/config",
+  "CONFIG_STATUS"
+ ],
+ [
+  "logs",
+  "Système",
+  "Derniers logs",
+  "/logs mcp redmine",
+  "TAIL"
+ ],
+ [
+  "restart",
+  "Système",
+  "Redémarre le daemon",
+  "/restart",
+  "RESTART"
+ ],
+ [
+  "upgrade",
+  "Système",
+  "Vérifie, installe (`install`) ou annule (`rollback`) une mise à jour",
+  "/upgrade install",
+  "UPGRADE"
+ ],
+ [
+  "secret",
+  "Système",
+  "Liste ou supprime un secret ; pour en saisir : /secrets",
+  "/secret list",
+  "SECRET_LIST"
+ ],
+ [
+  "secrets",
+  "Système",
+  "Range un bloc de credentials collé, sans modèle, puis l'efface",
+  "/secrets mentaleco",
+  "SECRET_SET"
+ ],
+ [
+  "help",
+  "Aide",
+  "Catalogue des commandes avec exemples",
+  "/help",
+  "STATUS"
+ ]
+]

@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "app.penelope.companion",
+  "aps": {
+    "alert": { "title": "Pénélope · Démo", "body": "Validation requise" },
+    "category": "MISSION",
+    "thread-id": "mission-1",
+    "sound": "default"
+  },
+  "run": 1
+}

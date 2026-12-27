@@ -1,0 +1,258 @@
+import Foundation
+import Network
+
+final class DirectOnly: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+}
+final class RemoteLink {
+  private static let session = URLSession(
+    configuration: .ephemeral, delegate: DirectOnly(), delegateQueue: nil)
+  private var pair: Pair
+  private var socket: URLSessionWebSocketTask?
+  private var challenge: UUID?
+  private var call: UUID?
+  private var peer: Peer?
+  private var credentials: [String: String] = [:]
+  private var attempts = 0
+  private var retry: DispatchWorkItem?
+  private var monitor: NWPathMonitor?
+  private var route: String?
+  private var connected = false
+  #if os(macOS)
+  var allowControl: ()->Bool = {false}
+  private var leaseFile: URL {URL.applicationSupportDirectory.appending(path:"PenelopeSync/control.ready")}
+  func expireLease(){if mac {try? FileManager.default.removeItem(at:leaseFile)}}
+  private func checkControl(_ ws:URLSessionWebSocketTask){
+    guard active, socket === ws, mac else{return}
+    ws.sendPing { [weak self,weak ws] err in
+      DispatchQueue.main.async {
+        guard let self, let ws, self.socket === ws else{return}
+        guard err == nil else {self.reconnect();return}
+        if self.allowControl() && self.pair.phone != nil{
+          try? Data().write(to:self.leaseFile,options:.atomic)
+        }else{ self.expireLease() }
+        DispatchQueue.main.asyncAfter(deadline:.now()+4){ [weak self, weak ws] in
+          if let ws {self?.checkControl(ws)}
+        }
+      }
+    }
+  }
+  #endif
+  var settings = false
+  private var active = false
+  private var mac: Bool { pair.owner != nil }
+  private var forceRelay = false
+  private var endpoint: String { "wss://" + pair.host + (pair.host == Pair.domain ? ":8443" : "") + "/v1/signal" }
+  var status: (String) -> Void = { _ in }
+  var trusted: (Pair) throws -> Void = { try $0.save() }
+  var up: () -> Void = {}
+  var down: () -> Void = {}
+  var input: (Data) -> Void = { _ in }
+  var error: (String) -> Void = { _ in }
+  init(_ pair: Pair) { self.pair = pair }
+  func start() {
+    active = true
+    let watch = NWPathMonitor()
+    monitor = watch
+    watch.pathUpdateHandler = { [weak self] path in
+      guard let self, self.active else { return }
+      let kind =
+        path.usesInterfaceType(.wifi)
+        ? "wifi" : path.usesInterfaceType(.cellular) ? "cell" : "other"
+      if let previous = self.route, previous != kind, path.status == .satisfied { self.reconnect() }
+      if path.status == .satisfied { self.route = kind }
+    }
+    watch.start(queue: .main)
+    connect()
+  }
+  #if RELAY_TEST
+    func testStart(relay: Bool) {
+      forceRelay = relay
+      active = true
+      connect()
+    }
+    func simulateHandover() { reconnect() }
+  #endif
+  private func connect() {
+    guard active else { return }
+    #if RELAY_TEST
+      let url = URL(string: pair.host == "127.0.0.1" ? "ws://127.0.0.1:8787/v1/signal" : endpoint)!
+    #else
+      guard let url = URL(string: endpoint) else {
+        error("Domaine invalide")
+        return
+      }
+    #endif
+    var request = URLRequest(url: url)
+    request.setValue("Bearer " + (pair.owner ?? pair.token), forHTTPHeaderField: "Authorization")
+    if mac { request.setValue(pair.token, forHTTPHeaderField: "X-Phone") }
+    let ws = Self.session.webSocketTask(with: request)
+    ws.maximumMessageSize = 65536
+    socket = ws
+    ws.resume()
+    read(ws)
+    if !mac {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 23) { [weak self, weak ws] in
+        if let self, let ws, self.socket === ws, !self.connected { self.reconnect() }
+      }
+    }
+  }
+  private func read(_ ws: URLSessionWebSocketTask) {
+    ws.receive { [weak self, weak ws] result in
+      DispatchQueue.main.async {
+        guard let self, let ws, self.socket === ws else { return }
+        guard case .success(.string(let value)) = result else {
+          if self.mac, (ws.response as? HTTPURLResponse)?.statusCode == 401 {
+            self.error("Jeton d’administration refusé")
+            return
+          }
+          self.reconnect()
+          return
+        }
+        do { try self.handle(value) } catch {
+          self.error("Appairage ou signature invalide")
+          return
+        }
+        if self.socket === ws { self.read(ws) }
+      }
+    }
+  }
+  private func signal(_ msg: Envelope) throws {
+    let sealed = try pair.seal(msg)
+    guard let ws = socket else { return }
+    ws.send(.string(sealed)) { [weak self, weak ws] err in
+      if err != nil {
+        DispatchQueue.main.async { if let self, let ws, self.socket === ws { self.reconnect() } }
+      }
+    }
+  }
+  private func handle(_ text: String) throws {
+    if text.first == "{" {
+      credentials = try JSONDecoder().decode([String: String].self, from: Data(text.utf8))
+      if mac {
+        attempts = 0
+        #if os(macOS)
+        if let socket {checkControl(socket)}
+        #endif
+        status(pair.phone == nil ? "Scanne le QR sur l’iPhone" : "iPhone associé · en attente")
+      }
+      return
+    }
+    if mac && (text == "left" || text == "join") {
+      resetPeer()
+      if text == "join" {
+        let id = UUID()
+        challenge = id
+        try signal(Envelope(challenge: id))
+      } else {
+        status("iPhone associé · en attente")
+      }
+      return
+    }
+    let msg = try pair.open(text)
+    if mac {
+      guard let current = challenge, msg.challenge == current, peer == nil, let call = msg.call,
+        let offer = msg.sdp
+      else { return }
+      let pin = try msg.verified(pair.phone)
+      if pair.phone == nil {
+        pair.phone = pin
+        try trusted(pair)
+      }
+      self.call = call
+      negotiate(offer)
+    } else if challenge == nil, msg.sdp == nil {
+      challenge = msg.challenge
+      call = UUID()
+      negotiate(nil)
+    } else if msg.challenge == challenge, msg.call == call, let answer = msg.sdp {
+      peer?.remote(answer)
+    }
+  }
+  private func negotiate(_ offer: String?) {
+    guard let user = credentials["user"], let password = credentials["password"],
+      let id = challenge, let call
+    else {
+      reconnect()
+      return
+    }
+    let channel = Peer()
+    channel.settings = !mac && settings
+    peer = channel
+    channel.local = { [weak self] sdp in
+      guard let self, self.call == call else { return }
+      do {
+        var msg = Envelope(challenge: id, call: call, sdp: sdp)
+        if let identity = self.pair.identity { try msg.sign(identity) }
+        try self.signal(msg)
+      } catch { self.reconnect() }
+    }
+    channel.ready = { [weak self] in
+      guard let self, self.call == call else { return }
+      if !self.mac {
+        do { try self.trusted(self.pair) } catch {
+          self.error("Échec du trousseau")
+          return
+        }
+      }
+      self.settings = self.peer?.settings == true
+      self.connected = true
+      self.attempts = 0
+      self.up()
+    }
+    channel.bytes = { [weak self] data in
+      if let self, self.call == call, self.connected { self.input(data) }
+    }
+    channel.failed = { [weak self] in if let self, self.call == call { self.reconnect() } }
+    channel.start(
+      host: pair.host, user: user, password: password, offer: offer, forceRelay: forceRelay)
+  }
+  func send(_ data: Data) { if connected { peer?.send(data) } }
+  private func resetPeer() {
+    peer?.close()
+    peer = nil
+    challenge = nil
+    call = nil
+    if connected {
+      connected = false
+      down()
+    }
+  }
+  private func clear() {
+    #if os(macOS)
+    expireLease()
+    #endif
+    retry?.cancel()
+    socket?.cancel(with: .goingAway, reason: nil)
+    socket = nil
+    resetPeer()
+  }
+  private func reconnect() {
+    guard active else { return }
+    clear()
+    attempts += 1
+    if !mac && attempts > 5 {
+      error("Mac indisponible")
+      return
+    }
+    status("Reconnexion…")
+    let task = DispatchWorkItem { [weak self] in self?.connect() }
+    retry = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + Double(min(10, attempts)), execute: task)
+  }
+  func stop() {
+    active = false
+    monitor?.cancel()
+    monitor = nil
+    clear()
+  }
+  deinit {
+    monitor?.cancel()
+    socket?.cancel(with: .goingAway, reason: nil)
+    peer?.close()
+  }
+}

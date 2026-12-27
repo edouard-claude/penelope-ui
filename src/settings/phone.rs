@@ -1,0 +1,34 @@
+use dioxus::prelude::*;
+use serde_json::{Value, json};
+pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static str> {
+    let mut pipe = document::eval(
+        r#"
+        const request=await dioxus.recv();
+        const response=await new Promise(resolve=>{
+            const expire=setTimeout(()=>resolve({error:"timeout"}),request.params?.name==="mien"?780000:25000);
+            window.penelopeAdmin=(id,result)=>{
+                if(id===request.id){clearTimeout(expire);resolve(result)}
+            };
+            window.webkit.messageHandlers.penelope.postMessage({admin:request});
+        });
+        dioxus.send(response);
+    "#,
+    );
+    let fail = "Réponse manquante. Actualise avant de réessayer.";
+    pipe.send(json!({"id":uuid::Uuid::new_v4().to_string(),"method":method,"params":params}))
+        .map_err(|_| fail)?;
+    let mut out: Value = pipe.recv().await.map_err(|_| fail)?;
+    if out.get("result").is_some() {
+        return Ok(out["result"].take());
+    }
+    Err(match out["error"].as_str() {
+        Some("pair") => "Associe d’abord ton iPhone dans Chat → Voix.",
+        Some("denied") => "Sur le Mac, autorise les réglages de cet iPhone dans Pénélope · Voix.",
+        Some("auth") => "Authentification requise sur l’iPhone.",
+        Some("voice") => "Termine la conversation vocale avant de piloter le Mac.",
+        Some("offline") => "Mac indisponible. Vérifie que l’accès iPhone est actif.",
+        Some("owner") => "Renseigne ton identifiant Telegram dans Configuration.",
+        Some("refused") => "Action refusée par le Mac. Vérifie les paramètres.",
+        _ => fail,
+    })
+}

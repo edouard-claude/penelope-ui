@@ -1,9 +1,102 @@
-<img align="right" src="docs/assets/penelope.png" width="72" height="72" alt="">
+<img align="right" src="docs/assets/penelope.png" width="80" height="80" alt="">
 
 # Pénélope UI
 
-L’interface macOS et iOS de [Pénélope](https://github.com/edouard-claude/penelope), développée en Rust avec Dioxus.
+[![CI](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-9876ff)](LICENSE)
+[![Moteur Pénélope](https://img.shields.io/badge/moteur-Pénélope-272438)](https://github.com/edouard-claude/penelope)
 
-Depuis le chat, tu peux créer un workflow, modifier ses étapes et suivre son exécution sur le Mac. Les demandes d’approbation et les widgets apparaissent dans la conversation.
+**Commencer une mission sur le Mac, la suivre sur l’iPhone et garder la main sur les décisions.**
 
-Le code de l’interface n’est pas encore publié dans ce dépôt.
+Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claude/penelope), une assistante personnelle qui travaille sur ton Mac. Le chat, l’éditeur et les réglages partagent leurs composants Rust et Dioxus. Sur iPhone, trois onglets donnent accès aux conversations, aux missions et à l’atelier.
+
+[Installation](#lancer-linterface) · [iPhone](docs/ios.md) · [Voix](docs/voix.md) · [Architecture](docs/architecture.md) · [Contribuer](CONTRIBUTING.md)
+
+![Éditeur de workflows au format bureau, avec les étapes au centre et les propriétés à droite](docs/assets/workflow.png)
+
+*Le modèle de revue de code ouvert dans l’éditeur. Capture du rendu web au format bureau.*
+
+## Du chat à l’exécution
+
+> Prépare une revue hebdomadaire de mes notes. Montre-moi la synthèse avant de la publier. Si je demande des corrections, reviens à la rédaction.
+
+1. **Décrire.** Le modèle propose un brouillon. Le client contrôle les étapes, les branchements et les sorties de boucle.
+2. **Ajuster.** Déplace un nœud, modifie sa consigne ou relie la décision à une étape précédente. La publication sur le Mac demande une action explicite.
+3. **Suivre.** Le moteur fournit la trace de l’exécution. Une décision s’applique au passage courant dans la boucle. Un ancien clic ne valide pas le passage suivant.
+
+Les cartes d’approbation affichent les choix autorisés par le moteur. Les widgets produits par le modèle décrivent des formes et des valeurs que Rust transforme en SVG. Le studio accepte aussi des scripts Rhai de confiance.
+
+## Sur iPhone
+
+<p align="center">
+  <img src="docs/ios-commandes.png" width="30%" alt="Suggestions de commandes dans le chat">
+  &nbsp;&nbsp;
+  <img src="docs/ios-atelier.png" width="30%" alt="Atelier et réglages du Mac">
+</p>
+
+Tape `/` pour retrouver une commande. Depuis l’atelier, ouvre un workflow ou consulte les réglages du Mac associé. Le contrôle distant nécessite une autorisation sur le Mac et une authentification sur le téléphone.
+
+Le Mac est prioritaire. Si le secours est configuré, le VPS peut reprendre le chat via OpenRouter pendant une absence du Mac. **L’historique du fil et les notes partagées peuvent alors être transmis au fournisseur choisi.** Le secours ne pilote pas les outils du Mac.
+
+## Lancer l’interface
+
+Sur macOS avec Rust stable et les outils de compilation de Xcode, ces commandes ouvrent l’interface seule.
+
+```sh
+git clone https://github.com/edouard-claude/penelope-ui.git
+cd penelope-ui
+cargo run --locked
+```
+
+Pour explorer l’éditeur sans moteur, ouvre **Atelier → Workflows** et clique sur le crayon d’un modèle. Les commandes du Mac et le chat partagé nécessitent leurs services respectifs.
+
+| Usage | Prérequis |
+| --- | --- |
+| Réglages et exécution locale | Daemon Pénélope compatible et socket RPC du compte macOS |
+| Chat partagé | Service `penelope-sync` et passerelle du journal |
+| Voix locale | CLI Pénélope avec `voice --stdio`, transcription et synthèse configurées |
+| iPhone à distance | Relais WebRTC, passerelle HTTPS, appairage et Mac autorisé |
+
+Le dépôt contient les clients. Les services de synchronisation et de relais sont séparés. Certaines méthodes récentes du compagnon nécessitent une version du moteur plus récente que la version publique. Les notifications push et les activités en direct liées aux exécutions réelles restent à raccorder.
+
+<details>
+<summary>Construire l’application macOS avec la voix</summary>
+
+Depuis la racine de ce dépôt, placer le [moteur](https://github.com/edouard-claude/penelope) dans `../penelope` ou définir `PENELOPE_SOURCE`. Le script télécharge le framework WebRTC et vérifie son empreinte.
+
+```sh
+./tools/macos.sh
+open target/Penelope.app
+```
+
+Voir le [guide vocal](docs/voix.md) pour configurer les modèles et le microphone.
+</details>
+
+<details>
+<summary>Compiler pour iPhone ou pour le navigateur</summary>
+
+Installer la cible WebAssembly et le CLI Dioxus. Pour le simulateur, installer également Xcode, le simulateur iOS 27 et XcodeGen.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install dioxus-cli --version 0.7.10 --locked
+./tools/ios.sh
+```
+
+Pour le navigateur, lancer ces commandes à la place de `./tools/ios.sh`. Cette variante sert à examiner le rendu sans les ponts natifs.
+
+```sh
+"$HOME/.cargo/bin/dx" build --platform web --no-default-features --features web --locked
+python3 -m http.server 41873 --bind 127.0.0.1 --directory target/dx/penelope-ui/debug/web/public
+```
+
+Ouvrir [localhost](http://127.0.0.1:41873). Pour un appareil physique, suivre le [guide de signature et d’association](docs/ios.md).
+</details>
+
+## Documentation
+
+[Navigation et ergonomie](docs/ergonomie.md) · [Présence et commandes](docs/pilotage.md) · [Index des méthodes RPC](docs/moteur.md) · [Sécurité](SECURITY.md) · [Historique](CHANGELOG.md)
+
+## Licence
+
+Le code original est distribué sous [licence MIT](LICENSE). Les [polices et icônes tierces](NOTICES.txt) et [WebRTC](ios/Host/WebRTC-LICENSE.txt) conservent leurs licences respectives.

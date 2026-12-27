@@ -1,0 +1,25 @@
+@media(prefers-reduced-motion:no-preference){
+  .side button,.tab,.composer button,.routeOption,.dialog .wide{transition:background-color 125ms ease,color 125ms ease}
+  .composer{transition:border-color 150ms ease}
+  .dialog,#prefs{animation:arrive 155ms cubic-bezier(.2,.75,.25,1)}
+  #prefs fieldset>.entry:first-child,.prefbody .prefhead strong{animation:arrive 140ms ease-out}
+  .scrim,.shade{animation:dimIn 135ms ease-out}
+  .tab.sel{box-shadow:none;position:relative}
+  .tab.sel::after{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--accent);animation:markTab 155ms ease-out}
+  @keyframes markTab{from{transform:scaleX(.68);opacity:.45}}
+  @keyframes arrive{from{transform:translateY(6px);opacity:.52}}
+  @keyframes dimIn{from{opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){#shell *,#shell *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.routeOption,.actionChoice{width:100%;padding:10px;display:flex;text-align:left;gap:10px;align-items:center}
+.routeOption .grow,.actionChoice .grow{display:flex;flex-direction:column;gap:3px}
+.routeOption small,.actionChoice small{line-height:1.4}
+.routeOption.selected{background:var(--sel);color:var(--accent)}
+.routes{overflow-y:auto;max-height:min(45dvh,420px);overscroll-behavior:contain;margin-top:8px}
+.routeOption strong,.actionChoice strong{font-weight:550;overflow-wrap:anywhere}
+#shell .composer .routeLabel{min-width:0;max-width:225px;color:var(--mut);gap:3px}
+#shell .routeLabel svg{width:13px;height:13px}
+#shell .routeOption,#shell .actionChoice{justify-content:flex-start}
+#shell .routeLabel .cut{min-width:0}
+.commandResult{white-space:pre-wrap;word-break:break-word;user-select:text;font:13px/1.6 ui-monospace,monospace;max-height:45vh;overflow:auto}
+@media(max-width:710px){#shell .composer .routeLabel{max-width:37vw}#shell .routeOption{padding:12px 8px}}

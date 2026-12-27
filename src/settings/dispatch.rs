@@ -1,0 +1,414 @@
+use super::rpc::{Reply, local};
+use serde_json::{Value, json};
+use std::{fs, path::PathBuf};
+
+fn session(thread: &str) -> Result<String, &'static str> {
+    session_for(thread, false)
+}
+fn session_for(thread: &str, create: bool) -> Result<String, &'static str> {
+    let absent = "Ce fil n’a pas encore de session sur le Mac.";
+    if thread != "ui-main"
+        && !thread
+            .strip_prefix("ui-")
+            .is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
+    {
+        return Err(absent);
+    }
+    let dir = if let Some(home) = std::env::var_os("PENELOPE_HOME") {
+        PathBuf::from(home).join("companion")
+    } else {
+        PathBuf::from(std::env::var_os("HOME").ok_or(absent)?)
+            .join("Library/Application Support/PenelopeSync")
+    };
+    let path = dir.join(thread);
+    if create && !path.try_exists().map_err(|_| absent)? {
+        fs::create_dir_all(&dir).map_err(|_| absent)?;
+        let new = local("session.new", json!({"title":thread}))?;
+        let tmp = dir.join(uuid::Uuid::new_v4().to_string());
+        fs::write(&tmp, new["id"].as_str().ok_or(absent)?).map_err(|_| absent)?;
+        let _ = fs::hard_link(&tmp, &path);
+        let _ = fs::remove_file(tmp);
+    }
+    if !fs::symlink_metadata(&path).is_ok_and(|f| f.is_file() && f.len() <= 128) {
+        return Err(absent);
+    }
+    let id = fs::read_to_string(path).map_err(|_| absent)?;
+    if !id.starts_with("s_") || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err(absent);
+    }
+    Ok(id)
+}
+pub fn run(p: Value) -> Reply {
+    let name = p["name"].as_str().unwrap_or_default();
+    let arg = p["input"].as_str().unwrap_or_default().trim();
+    let sid = || {
+        session_for(
+            p["thread"].as_str().unwrap_or_default(),
+            matches!(name, "retiens" | "mien"),
+        )
+    };
+    let bad = "Paramètre absent ou invalide.";
+    if arg.len() > 4096 {
+        return Err(bad);
+    }
+    let (method, params) = match name {
+        "wf_schedule" => return super::workflow::schedule(&p),
+        "wf_open" => return super::workflow::open(&p),
+        "wf_publish" => return super::workflow::publish(&p),
+        "wf_track" => return super::workflow::track(&p),
+        "retiens" if p["confirmed"] == true && !arg.is_empty() => {
+            ("mem.remember", json!({"session":sid()?,"text":arg}))
+        }
+        "mien" if p["confirmed"] == true => (
+            "mem.document",
+            json!({"session":sid()?,"name":p["filename"],"data":p["data"],"owner":true}),
+        ),
+        "forget" => {
+            let id = p["session"].as_str().unwrap_or_default();
+            let sessions = local("session.list", json!({}))?;
+            let rows = sessions.as_array().ok_or(bad)?;
+            if id.is_empty() {
+                return Ok(json!(
+                    rows.iter()
+                        .filter(|v| arg.is_empty()
+                            || v["id"] == arg
+                            || v["title"].as_str().is_some_and(|s| s.contains(arg)))
+                        .map(|v| json!({"id":v["id"],"title":v["title"]}))
+                        .collect::<Vec<_>>()
+                ));
+            }
+            if p["confirmed"] != true || !rows.iter().any(|v| v["id"] == id) {
+                return Err(bad);
+            }
+            ("mem.forget_session", json!({"session":id,"confirmed":true}))
+        }
+        "p" => {
+            let mut words = arg.split_whitespace();
+            match (words.next(), words.next()) {
+                (None, _) => return Ok(local("mcp.list", json!({}))?["servers"].take()),
+                (Some(server), None) => ("mcp.prompts", json!({"name":server})),
+                (Some(server), Some(prompt)) => {
+                    let mut args = json!({});
+                    for pair in words {
+                        let (k, v) = pair.split_once('=').ok_or(bad)?;
+                        args[k] = json!(v)
+                    }
+                    (
+                        "mcp.prompt",
+                        json!({"name":server,"prompt":prompt,"args":args}),
+                    )
+                }
+            }
+        }
+        "launch_plan" => (
+            "wf.plan.go",
+            json!({"session":sid()?,"version":p["version"].as_u64().ok_or(bad)?,"fingerprint":p["fingerprint"].as_str().ok_or(bad)?}),
+        ),
+        "welcome_answer" | "welcome_save" => {
+            let rel = p["rel"]
+                .as_str()
+                .filter(|r| {
+                    r.starts_with("accueil/accueil-")
+                        && r.ends_with(".md")
+                        && !r.contains("..")
+                        && r.matches('/').count() == 1
+                })
+                .ok_or(bad)?;
+            let now = local("onboard.next", json!({}))?;
+            if name == "welcome_save" && now["done"] == true && now["rel"] == rel {
+                ("onboard.write", json!({"rel":rel}))
+            } else if name == "welcome_answer"
+                && now["question"]["rel"] == rel
+                && now["question"]["n"] == p["n"]
+            {
+                ("onboard.answer", json!({"rel":rel,"n":p["n"],"answer":arg}))
+            } else {
+                return Err(bad);
+            }
+        }
+        "tool" if p["operation"] == "approvals" => return approval(&json!({"name":"approvals"})),
+        "tool" => crate::tools::prepare(p["operation"].as_str().ok_or(bad)?, arg, sid)?,
+        "title" if !arg.is_empty() => ("session.title", json!({"session":sid()?,"title":arg})),
+        "close" => ("session.close", json!({"session":sid()?})),
+        "purge" if arg == "PURGER" => ("session.purge", json!({"session":sid()?})),
+        "fork" => ("session.fork", json!({"session":sid()?,"title":arg})),
+        "rewind" => (
+            "session.rewind",
+            json!({"session":sid()?,"turns":arg.parse::<u32>().ok().filter(|n|*n>0).ok_or(bad)?}),
+        ),
+        "compact" => ("session.compact", json!({"session":sid()?})),
+        "export" => ("session.export", json!({"session":sid()?})),
+        "stop" => ("chat.stop", json!({"session":sid()?})),
+        "projet" => ("session.project", json!({"session":sid()?,"project":arg})),
+        "mode" => ("session.mode", json!({"session":sid()?,"mode":arg})),
+        "budget" => {
+            let mut data = json!({"session":sid()?});
+            if !arg.is_empty() {
+                data["usd"] = if arg == "off" {
+                    json!(0)
+                } else {
+                    json!(
+                        arg.replace(',', ".")
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|v| v.is_finite() && *v > 0.)
+                            .ok_or(bad)?
+                    )
+                };
+            }
+            ("session.budget", data)
+        }
+        "context" => ("context", json!({"session":sid()?})),
+        "mission" => match arg {
+            "" | "status" => ("mission.status", json!({"session":sid()?})),
+            "stop" => ("mission.stop", json!({"session":sid()?})),
+            _ => {
+                let (goal, check) = arg.split_once(" --check ").ok_or(bad)?;
+                (
+                    "mission.start",
+                    json!({"session":sid()?,"goal":goal,"check":check}),
+                )
+            }
+        },
+        "recall" if !arg.is_empty() => ("mem.search", json!({"query":arg})),
+        "appris" => (
+            "mem.learned",
+            json!({"days":arg.parse::<u32>().unwrap_or(7)}),
+        ),
+        "pratique" if !arg.is_empty() => ("mem.show", json!({"uid":arg})),
+        "oublie" if !arg.is_empty() => ("mem.forget", json!({"uid":arg})),
+        "dream" => ("mem.dream", json!({"dry_run":true})),
+        "accueil" => ("onboard.next", json!({"part":arg})),
+        "audit" => ("mem.audit", json!({})),
+        "intentions" => ("intent.list", json!({})),
+        "policies" => ("policies", json!({})),
+        "quiet" if arg.is_empty() => ("quiet", json!({})),
+        "quiet" => ("quiet", json!({"range":arg})),
+        "doctor" => ("doctor", json!({})),
+        "restart" => ("restart", json!({"by":"cli","why":"Interface Pénélope"})),
+        "upgrade" => ("upgrade", json!({"check":true})),
+        "logs" if !arg.is_empty() => (
+            "mcp.logs",
+            json!({"name":arg.trim_start_matches("mcp "),"lines":30}),
+        ),
+        "skill" if !arg.is_empty() => (
+            "skill.rollback",
+            json!({"name":arg.trim_start_matches("rollback ")}),
+        ),
+        "approvals" | "approval_decide" => return approval(&p),
+        "run" => {
+            let mut parts = arg.split_whitespace();
+            let id = parts.next().ok_or(bad)?;
+            let mut data = json!({});
+            for pair in parts {
+                let (k, v) = pair.split_once('=').ok_or(bad)?;
+                data[k] = json!(v);
+            }
+            ("wf.run", json!({"id":id,"params":data}))
+        }
+        "resume" if !arg.is_empty() => ("wf.control", json!({"run":arg,"op":"resume"})),
+        _ => return Err(bad),
+    };
+    let params = if method == "wf.validate" {
+        let definition = local("wf.show", params)?;
+        json!({"json":definition["definition"].to_string()})
+    } else {
+        params
+    };
+    let mut result = local(method, params)?;
+    if method == "onboard.answer" {
+        return local("onboard.next", json!({}));
+    }
+    if method == "hooks.show" {
+        result = result["hook"].take();
+    }
+    if name == "tool" || matches!(method, "doctor" | "mcp.logs" | "session.export") {
+        super::rpc::mask("", &mut result);
+    }
+    Ok(result)
+}
+
+// Une réponse de chat est une indication, jamais une autorisation.
+fn approval(p: &Value) -> Reply {
+    let invalid = "Demande absente, expirée ou déjà traitée.";
+    let id = p["id"].as_str().unwrap_or_default();
+    let thread = p["thread"].as_str().unwrap_or_default();
+    let sid = if !thread.is_empty() {
+        Some(session(thread)?)
+    } else {
+        None
+    };
+    let deciding = p["name"] == "approval_decide";
+    if (!id.is_empty() && !crate::approvals::valid(id))
+        || (id.is_empty() && (deciding || sid.is_some()))
+    {
+        return Err(invalid);
+    }
+    let mut query = json!({"cards":true});
+    if !id.is_empty() {
+        query["id"] = json!(id)
+    }
+    let answer = local("approvals", query)?;
+    let modern = answer["cards"].is_array();
+    let list = if modern { &answer["cards"] } else { &answer };
+    let mut cards = Vec::new();
+    for a in list.as_array().ok_or(invalid)? {
+        if a["state"] != "pending"
+            || (!id.is_empty() && a["id"] != id)
+            || sid.as_ref().is_some_and(|s| a["session_id"] != s.as_str())
+        {
+            continue;
+        }
+        let payload = &a["payload"];
+        let actions = if modern {
+            a["actions"].clone()
+        } else {
+            match a["kind"].as_str() {
+                Some("effect_unknown") => json!(["done", "retry", "deny"]),
+                Some("budget_exceeded") if payload["checkpoint"] == true => json!(["once", "deny"]),
+                Some("budget_exceeded") => json!([]),
+                _ if payload["contradiction"] == true => json!([]),
+                Some("tool_call")
+                    if a["subject"] == "http_fetch"
+                        && payload["arguments"]["url"].is_string()
+                        && payload["every_time"] != true
+                        && payload["checkpoint"] != true =>
+                {
+                    json!(["once", "always", "deny"])
+                }
+                _ => json!(["once", "deny"]),
+            }
+        };
+        if deciding {
+            let action = p["action"].as_str().ok_or(invalid)?;
+            if !actions
+                .as_array()
+                .is_some_and(|items| items.iter().any(|k| k == action))
+                || p["confirmed"] != true
+            {
+                return Err(invalid);
+            }
+            let reason = p["reason"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.len() <= 1024);
+            let saved = if modern {
+                local(
+                    "approval.decide",
+                    json!({"id":id,"action":action,"confirmed":true,"reason":reason}),
+                )
+            } else if action == "deny" {
+                local("deny", json!({"id":id,"reason":reason}))
+            } else {
+                local(
+                    "approve",
+                    json!({"id":id,"always":action=="always","effect":match action{"done"|"retry"=>Some(action),_=>None}}),
+                )
+            }?;
+            return Ok(json!({"state":saved["state"],"rule":saved["rule_created"].is_string()}));
+        }
+        let mut info = json!({});
+        for k in [
+            "arguments",
+            "why",
+            "reason",
+            "proposed",
+            "existing",
+            "quand",
+            "scope",
+            "limit",
+            "spent",
+            "message",
+            "summary",
+            "description",
+            "question",
+            "plan",
+            "title",
+            "text",
+            "changes",
+            "diff",
+            "proposal",
+            "workflow",
+            "details",
+            "prompt",
+            "command",
+            "tool",
+            "input",
+            "name",
+            "server",
+            "instructions",
+            "path",
+            "value",
+            "items",
+            "request",
+            "attempts",
+            "source",
+            "existing_text",
+            "proposed_text",
+            "candidates",
+            "run_id",
+        ] {
+            if !payload[k].is_null() {
+                info[k] = payload[k].clone()
+            }
+        }
+        let mut card = json!({"id":a["id"],"subject":a["subject"],"kind":a["kind"],"risk":a["risk"],"actions":actions,"info":info,"double":payload["double"],"checkpoint":payload["checkpoint"],"clash":payload["contradiction"],"patterns":a["patterns"],"scheduled":a["scheduled"],"expires":a["expires_at"]});
+        super::rpc::mask("", &mut card);
+        cards.push(card);
+    }
+    if deciding {
+        return Err(invalid);
+    }
+    Ok(json!(cards))
+}
+
+#[test]
+#[ignore = "Lecture seule, avec le moteur local et une demande du chat en attente"]
+fn read_live_cards() {
+    let all = run(json!({"name":"approvals"})).unwrap();
+    let dir = PathBuf::from(std::env::var_os("HOME").unwrap())
+        .join("Library/Application Support/PenelopeSync");
+    let mut found = false;
+    for e in fs::read_dir(dir).unwrap().flatten() {
+        let key = e.file_name().to_string_lossy().to_string();
+        if session(&key).is_err() {
+            continue;
+        }
+        for a in all.as_array().unwrap() {
+            let cards = run(json!({"name":"approvals","thread":key,"id":a["id"]})).unwrap();
+            if let Some(card) = cards.get(0) {
+                assert!(card["actions"].is_array());
+                assert!(card.get("payload").is_none());
+                assert_eq!(card["id"], a["id"]);
+                eprintln!(
+                    "Carte liée au fil, {} choix",
+                    card["actions"].as_array().unwrap().len()
+                );
+                found = true;
+            }
+        }
+    }
+    assert!(found || all == json!([]));
+}
+
+#[test]
+#[ignore = "daemon jetable uniquement"]
+fn disposable_owner() {
+    assert!(
+        PathBuf::from(std::env::var_os("PENELOPE_HOME").unwrap())
+            .join(".disposable-ui-test")
+            .is_file()
+    );
+    let thread = "ui-main";
+    let mut p = json!({"thread":thread,"name":"retiens","input":"Les revues sont le jeudi."});
+    assert!(run(p.clone()).is_err());
+    p["confirmed"] = json!(true);
+    assert!(run(p).unwrap()["uid"].is_string());
+    let sid = session(thread).unwrap();
+    let mut q = json!({"name":"forget","session":sid});
+    assert!(run(q.clone()).is_err());
+    q["confirmed"] = json!(true);
+    assert_eq!(run(q).unwrap()["forgotten"], 1);
+    assert!(run(json!({"thread":thread,"name":"mien","confirmed":true,"filename":"../texte.md","data":"Ym9uam91cg=="})).is_err());
+    assert!(run(json!({"name":"p"})).unwrap().is_array());
+}

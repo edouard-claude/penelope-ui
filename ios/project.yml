@@ -1,0 +1,60 @@
+name: Penelope
+options:
+  deploymentTarget:
+    iOS: '27.0'
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: 1
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_LANGUAGE: fr
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Penelope:
+    type: application
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: 1
+        PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion
+        INFOPLIST_FILE: Host/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Host/Penelope.entitlements
+    sources:
+      - Host
+      - Shared
+      - path: Web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: PenelopeActivity
+      - framework: ../target/rtc/WebRTC.xcframework
+        embed: true
+    scheme:
+      testTargets:
+        - PenelopeUITests
+  PenelopeActivity:
+    type: app-extension
+    platform: iOS
+    sources: [Activity, Shared]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: 1
+        PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion.activity
+        INFOPLIST_FILE: Activity/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  PenelopeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: 1
+        PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Penelope
+    dependencies:
+      - target: Penelope
