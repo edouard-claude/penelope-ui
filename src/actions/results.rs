@@ -21,9 +21,10 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
             rsx! {
                 if last["prompt"].is_number(){
                     strong{"{model}"}
-                    if v["window_known"]==true && v["window"].as_u64().unwrap_or(0)>0{
+                    if let Some(sample)=penelope_companion::context::Sample::local(v){
                         progress{aria_label:"Fenêtre de contexte",value:number(&last["prompt"]),max:number(&v["window"])}
                         div{"{prompt} / {window} jetons · {cached} en cache"}
+                        if sample.estimated{small{"Capacité estimée"}}
                     }else{div{"{prompt} jetons · {cached} en cache"}}
                 }else{div{"Aucun appel de modèle enregistré sur ce fil."}}
                 small{"Appels · {total}   Compactions · {compactions}"}

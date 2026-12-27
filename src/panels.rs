@@ -187,6 +187,7 @@ pub fn Composer() -> Element {
                     routes::MacSettings{}
                 }
                 span { class: "grow" }
+                if !a.threads[i].posts.is_empty(){context_meter::Ring{}}
                 button{class:"routeLabel",aria_label:format!("{} · Moteur et secours",routes::host(&a)),title:"Moteur actif et modèle de secours",onclick:move |_|s.write().modal=Some("router".into()),span{class:"cut",{routes::host(&a)}}Icon{name:"chevron-down"}}
                 Btn {
                     icon: "arrow-up",
@@ -761,7 +762,9 @@ pub fn Overlay() -> Element {
                         }
                     }
                 } else if let Some(mode) = a.modal.as_deref() {
-                    if mode=="mcp-url"{
+                    if mode=="context-meter"{
+                        context_meter::Details{}
+                    }else if mode=="mcp-url"{
                         {quick_mcp()}
                     }else if let Some(tool)=mode.strip_prefix("tool/").and_then(|k|tools::TOOLS.iter().find(|t|t.method==k)){
                         tools::Tools{group:tool.group.to_string(),method:tool.method.to_string()}

@@ -98,6 +98,7 @@ fn Design(item: Option<Entry>) -> Element {
         if let Some(entry)=&item{
             small{{status(entry)}}
             h2{"{entry.name}"}
+            if entry.published && entry.number>0{small{"Version {entry.number}"}}
             if entry.ready(){
                 p{"{entry.usage}"}
                 small{"Aperçu · données d’exemple"}
@@ -127,6 +128,9 @@ fn Design(item: Option<Entry>) -> Element {
                 }
             },Icon{name:"sparkles"}"Générer l’aperçu"}
         }
+        if let Some(entry)=&item && !entry.history.is_empty() && !editing() && !deleting(){
+            History{key:"{entry.id}",entry:entry.clone(),disabled}
+        }
         if let Some(entry)=item.filter(Entry::removable){
             div{class:"row galleryActions",
                 if entry.publishable()&&!editing(){button{class:"primary",disabled,onclick:move |_|save(false),Icon{name:"check"} "Publier dans le chat"}}
@@ -134,6 +138,38 @@ fn Design(item: Option<Entry>) -> Element {
                 if !editing()||failed{
                     if deleting(){button{class:"outline",disabled,onclick:move |_|remove(true),"Confirmer la suppression"} button{onclick:move |_|deleting.set(false),"Annuler"}}
                     else{button{class:"outline",onclick:move |_|deleting.set(true),Icon{name:"trash-2"} "Supprimer"}}
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn History(entry: Entry, disabled: bool) -> Element {
+    let mut s = store();
+    let mut chosen = use_signal(String::new);
+    rsx! {
+        details{class:"widgetHistory",
+            summary{"Historique des versions"}
+            for version in entry.history{
+                div{key:"{version.id}",class:"widgetRevision",
+                    strong{"Version {version.number} · {version.name}"}
+                    if !version.brief.is_empty(){small{"{version.brief}"}}
+                    if chosen()==version.id{
+                        p{"Restaurer la version {version.number} ? La version actuelle restera dans l’historique."}
+                        div{class:"row galleryActions",
+                            button{class:"primary",disabled,onclick:{
+                                let revision=entry.id.clone();
+                                move |_|{
+                                    let mut a=s.write();
+                                    if a.link.restore_widget(&revision,&chosen()){a.widget_focus.clear();}
+                                }
+                            },"Confirmer"}
+                            button{onclick:move |_|chosen.set(String::new()),"Annuler"}
+                        }
+                    }else{
+                        button{class:"outline",disabled,onclick:move |_|chosen.set(version.id.clone()),"Restaurer"}
+                    }
                 }
             }
         }

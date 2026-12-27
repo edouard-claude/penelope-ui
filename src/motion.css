@@ -87,3 +87,14 @@
 .turnActivity span:first-child{animation:dimIn .16s ease-out}
 @keyframes turnPulse{0%,60%,100%{opacity:.42}30%{opacity:1;transform:translateY(-2px)}}
 }
+
+/* Fenêtre du dernier appel, dans la barre commune du chat. */
+#shell .composer button.contextMeter{width:40px;min-width:40px;height:44px;padding:0;justify-content:center}
+.contextMeter.green{--ring:#39b783}
+.contextMeter.orange{--ring:#ed992e}
+.contextMeter.red{--ring:#ed5957}
+.contextMeter.unknown{--ring:var(--mut)}
+.contextArc{display:inline-block;flex:none;width:19px;height:19px;border-radius:50%;background:conic-gradient(var(--ring) var(--fill),color-mix(in srgb,var(--mut) 35%,transparent) 0);-webkit-mask:radial-gradient(circle,transparent 45%,black 49%);mask:radial-gradient(circle,transparent 45%,black 49%)}
+.contextMeter.unknown .contextArc{background:none;border:2px dashed var(--mut);opacity:.65}
+.row.contextMeter .contextArc{width:32px;height:32px}
+@media(max-width:390px){#shell .composer .routeLabel{flex:0 1 auto;min-width:0;padding-inline:3px}#shell .composer .routeLabel .cut{min-width:0}}

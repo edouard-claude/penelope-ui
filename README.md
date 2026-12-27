@@ -26,9 +26,19 @@ Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claud
 
 Les cartes d’approbation affichent les choix autorisés par le moteur. La consultation sur iPhone démarre sur demande. Chaque décision nécessite sa propre authentification.
 
+## Suivre le contexte du chat
+
+L’anneau près du sélecteur de modèle indique la part de la fenêtre utilisée au dernier appel. Il passe à l’orange à 75 % puis au rouge à 90 %. Le signe ≈ indique une capacité estimée. Un anneau pointillé indique qu’aucune mesure n’est disponible. Pour les anciens fils, ouvre le détail du contexte sur le Mac.
+
+Sur Mac et iPhone, touche l’anneau puis choisis **Résumer le contexte** pour confirmer la compaction de la session du Mac. Les anciens échanges restent visibles et le prochain appel fournit la nouvelle mesure. Cette action nécessite un Mac disponible et les droits de contrôle. En mode secours, la jauge utilise les tokens du dernier appel et la capacité du modèle dans le catalogue OpenRouter.
+
 ## Créer un widget dans Atelier
 
 Ouvre **Widgets → Créer** et dicte ou saisis une description. Par exemple, « Quand je cherche des restaurants, affiche une carte OpenStreetMap avec un point par adresse ». Vérifie l’aperçu, demande une modification en texte, puis choisis **Publier dans le chat**. Le modèle peut alors proposer ce widget quand il dispose des coordonnées.
+
+Dans **Modifier**, décris uniquement le changement souhaité. Le moteur valide les modifications et génère un nouvel aperçu. Le widget actif reste inchangé tant que tu ne publies pas le brouillon.
+
+Pour revenir en arrière sur Mac ou iPhone, ouvre le widget publié puis **Historique des versions → Restaurer → Confirmer**. Les vingt publications précédentes sont proposées, de la plus récente à la plus ancienne. La restauration crée une nouvelle version sans appel au modèle. Tu peux donc aussi annuler une restauration.
 
 Le moteur compose des cartes, listes, graphiques à barres, indicateurs, jauges et textes. Une nouvelle combinaison de ces blocs ne demande aucune mise à jour. Un nouveau type de rendu demande un composant compatible. Le fond de carte est chargé uniquement sur demande, directement depuis [OpenStreetMap](https://www.openstreetmap.org/copyright).
 

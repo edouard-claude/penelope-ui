@@ -6,6 +6,7 @@ mod approvals;
 
 mod attachments;
 mod catalog;
+mod context_meter;
 mod conversations;
 mod editor;
 mod execution;

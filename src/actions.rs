@@ -157,6 +157,7 @@ pub(super) fn ReplyCard(req: Request) -> Element {
                 s.write().command = None;
                 return;
             }
+            let last = s.peek().context_key(&req.thread);
             let packet = req.packet();
             #[cfg(feature = "apple-shell")]
             let reply = if limited {
@@ -171,6 +172,9 @@ pub(super) fn ReplyCard(req: Request) -> Element {
             }
 
             if let Ok(v) = &reply {
+                if req.key == "context" {
+                    s.write().record_context(&req.thread, last, &req.key, v);
+                }
                 match req.outcome(v) {
                     Outcome::Open => {
                         open_linked(&mut s.write(), v);
@@ -236,7 +240,7 @@ pub fn Action(spec: String) -> Element {
         "close" => "Fermer cette session sur le Mac et vider sa file",
         "fork" => "Dupliquer la session du Mac",
         "rewind" => "Retirer les derniers tours de la session du Mac",
-        "compact" => "Compacter le contexte",
+        "compact" => "Résumer le contexte",
         "restart" => "Redémarrer le moteur du Mac",
         "upgrade" if arg == "rollback" => "Restaurer la version précédente et redémarrer le moteur",
         "upgrade" => "Installer la mise à jour et redémarrer le moteur",
@@ -261,11 +265,13 @@ pub fn Action(spec: String) -> Element {
         if !controls(&a){p{"{OFFLINE}"}}
         else if let Some(reply)=&*output.read(){
             match reply{
+                Ok(v) if key=="compact"=>rsx!{p{{v["text"].as_str().unwrap_or("Demande traitée par le Mac.")}}},
                 Ok(v)=>rsx!{tools::Results{value:v.clone()}},
                 Err(e)=>rsx!{p{class:"warn","{e}"}},
             }
         }else{
             small{"Mac · "{thread.name.clone()}}
+            if key=="compact"{p{"Pénélope résumera les anciens échanges pour libérer du contexte. Les messages resteront visibles dans le fil."}}
             if !arg.is_empty(){div{class:"message","{arg}"}}
             if matches!(key,"close"|"purge"|"rewind"){p{class:"warn","Le journal partagé conserve les échanges."}}
             if key=="purge"{input{class:"field",placeholder:"Recopie PURGER",value:"{purge}",oninput:move|e|purge.set(e.value())}}
@@ -275,9 +281,13 @@ pub fn Action(spec: String) -> Element {
                     if busy(){return}
                     let Some(packet)=commands::confirmed(&command,&argument,&session,&purge()) else{return};busy.set(true);
                     let fork=command=="fork";
+                    let action=command.clone();
+                    let thread_id=session.clone();
+                    let last=s.peek().context_key(&session);
                     spawn(async move{
                         let reply=call(packet).await;
                         if fork && let Ok(v)=&reply {open_linked(&mut s.write(),v);return}
+                        if action=="compact" && let Ok(v)=&reply{s.write().record_context(&thread_id,last,&action,v);}
                         output.set(Some(reply));busy.set(false);
                     });
                 },if busy(){"En cours…"}else{"Confirmer"}}

@@ -27,3 +27,6 @@
 #shell .geoPlace{width:100%;white-space:normal;min-height:44px}
 .geoPlace small{display:block}
 @media(pointer:coarse){#shell .widgetStudio button,#shell .atelierCrumb button{min-height:44px}#shell .geoActions button{width:40px;justify-content:center}}
+.widgetHistory summary{cursor:pointer;color:var(--accent);padding-block:12px}
+.widgetRevision{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-block:14px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.widgetRevision>button{justify-self:start}
