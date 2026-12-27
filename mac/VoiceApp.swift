@@ -46,6 +46,8 @@ struct VoiceApp: App {
         }
         if voice.active {
           if voice.paired {
+            Toggle("Autoriser la voix", isOn: $voice.voiceEnabled)
+            Text("Authentification biométrique à chaque nouvel appel.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser les consultations",isOn:$voice.readsEnabled)
             Text("Serveurs MCP connectés, contexte, statut, consommation, budget, mode et heures silencieuses. Lecture seule jusqu’à l’arrêt de l’accès.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser les décisions de l’iPhone",isOn:$voice.decisionsEnabled)
@@ -87,7 +89,9 @@ struct VoiceApp: App {
           ).foregroundStyle(.secondary).multilineTextAlignment(.center)
           HStack {
             Button("Parler sur ce Mac") { voice.begin() }.buttonStyle(.borderedProminent)
-            if voice.paired {
+            if voice.revoking {
+              Button("Réessayer la révocation") { voice.revoke() }
+            } else if voice.paired {
               Button("Activer l’accès iPhone") {
                 resume(true)
                 voice.resumeLink()
@@ -102,7 +106,7 @@ struct VoiceApp: App {
               }
             }
           }
-          Button("Wi-Fi sans serveur") { voice.begin(phone: true) }.buttonStyle(.link)
+          Button("Autoriser un appel Wi-Fi sans serveur") { voice.begin(phone: true) }.buttonStyle(.link).disabled(voice.revoking)
         }
         if voice.paired {
           Button("Révoquer l’iPhone", role: .destructive) { confirm = true }
@@ -115,7 +119,8 @@ struct VoiceApp: App {
       }.frame(width: 350).padding(26)
         .onChange(of: voice.paired) { _, on in resume(on) }
         .onAppear {
-          if voice.paired && !voice.active
+          voice.restoreAccess()
+          if voice.paired && !voice.active && !voice.revoking
             && FileManager.default.fileExists(atPath: resumeFile.path)
           {
             voice.resumeLink()

@@ -135,14 +135,18 @@ extension Pair {
     }
   }
   #if os(macOS)
-  func registerSync(revoke: Bool = false) async throws {
+  func registerSync() async throws {
     guard !Self.domain.isEmpty, host == Self.domain, owner != nil else { return }
     guard let token = syncToken else { throw URLError(.userAuthenticationRequired) }
+    try await Self.updateDevice(token)
+  }
+  static func updateDevice(_ token: String) async throws {
+    guard !domain.isEmpty else { throw URLError(.badURL) }
     let file = URL.applicationSupportDirectory.appending(path:"PenelopeSync/relay/mobile")
     let auth = try String(contentsOf:file,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
     var req=URLRequest(url:URL(string:"https://" + Self.domain + ":8443/v1/device")!)
     req.httpMethod="POST"
-    req.httpBody=Data((revoke ? "" : token).utf8)
+    req.httpBody=Data(token.utf8)
     req.timeoutInterval=12
     req.setValue("Bearer " + auth, forHTTPHeaderField:"Authorization")
     let (_,response)=try await Self.transport.data(for:req)

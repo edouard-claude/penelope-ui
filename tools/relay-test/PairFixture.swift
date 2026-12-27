@@ -9,7 +9,7 @@ import Foundation
       var proof = Envelope(challenge:UUID())
       try proof.sign(phone.identity!)
       host.phone = try proof.verified(nil)
-      try await host.registerSync(revoke:true)
+      try await Pair.updateDevice("")
       try FileManager.default.removeItem(at:file)
       return
     }

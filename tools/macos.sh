@@ -1,16 +1,16 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --locked
+cargo build --release --locked
 ./tools/voice.sh
 ./tools/inspect.sh
 app="$PWD/target/Penelope.app"
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
-swiftc -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app/Contents/MacOS/Camera"
+swiftc -O -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app/Contents/MacOS/Camera"
 cp assets/Ruban.icns "$app/Contents/Resources/Ruban.icns"
-cp target/debug/penelope-ui "$app/Contents/MacOS/penelope-ui.new"
+cp target/release/penelope-ui "$app/Contents/MacOS/penelope-ui.new"
 mv -f "$app/Contents/MacOS/penelope-ui.new" "$app/Contents/MacOS/penelope-ui"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,5 +28,5 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app"
-codesign --verify "$app"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app"
+codesign --verify --deep --strict "$app"

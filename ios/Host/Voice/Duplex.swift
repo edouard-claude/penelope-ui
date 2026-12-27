@@ -16,32 +16,24 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   private var engine: AVAudioEngine?
   private var player: AVAudioPlayer?
   private var sounds = [Data]()
-  private var packets = Packets()
+  var packets = Packets()
   private var transport: Stream?
-  private var remote: RemoteLink?
+  var remote: RemoteLink?
   @Published var paired = Pair.read() != nil
   @Published var qr = ""
   private var waitingForAudio: UUID?
   func revoke() {
     stop()
     #if os(macOS)
-    if let pair = Pair.read(), pair.host == Pair.domain {
-      Task { @MainActor in
-        do { try await pair.registerSync(revoke:true); forgetLocal() }
-        catch { status = "Révocation non confirmée · réessayer en ligne" }
+      revokeMacAccess()
+    #else
+      if Pair.forget() {
+        paired = false
+        status = "Association supprimée"
+      } else {
+        status = "Suppression impossible dans le trousseau"
       }
-      return
-    }
     #endif
-    forgetLocal()
-  }
-  private func forgetLocal() {
-    if Pair.forget() {
-      paired = false
-      status = "Association supprimée"
-    } else {
-      status = "Suppression impossible dans le trousseau"
-    }
   }
   func resumeLink() {
     guard let saved = Pair.read() else {
@@ -51,6 +43,18 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     connect(saved)
   }
   func connect(_ pair: Pair) {
+    guard !active else { return }
+    #if os(iOS)
+      authorizeCall { [weak self] in self?.startLink(pair) }
+    #else
+      guard !revoking, !LocalTrust.shared.pending else {
+        status = "Révocation en attente"
+        return
+      }
+      startLink(pair)
+    #endif
+  }
+  private func startLink(_ pair: Pair) {
     guard !active else { return }
     let link = RemoteLink(pair)
     active = true
@@ -64,63 +68,14 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       self?.qr = ""
     }
     #if os(macOS)
-      link.allowControl = { [weak self] in self?.adminEnabled == true }
-      if pair.phone == nil {
-        qr = pair.code
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self, weak link] in
-          if let self, let link, self.remote === link, !self.qr.isEmpty {
-            self.stop("QR code expiré")
-          }
-        }
-      }
-      link.up = { [weak self, weak link] in
-        guard let self, let link else { return }
-        if link.settings {
-          self.status = "Réglages iPhone · micro coupé"
-          self.admin = MacSettings(link)
-          return
-        }
-        self.status = "iPhone connecté · micro du Mac coupé"
-        if let saved = Pair.read() {
-          Task { @MainActor in
-            do { try await saved.registerSync() }
-            catch { self.status = "Voix active · accès au chat non confirmé" }
-          }
-        }
-        let engine = MacBridge()
-        self.bridge = engine
-        engine.response = { [weak link] data in link?.send(data) }
-        engine.failure = { [weak self, weak link] text in
-          self?.status = text
-          link?.send(Data([0, 0, 0, 1, 88]))
-        }
-        engine.run()
-      }
-      link.input = { [weak self,weak link] data in
-        guard let self,let link else{return}
-        if link.settings { self.admin?.receive(data, allowed:self.adminEnabled, reads:self.readsEnabled, deposits:self.depositsEnabled, decisions:self.decisionsEnabled, mcp:self.mcpEnabled) }
-        else { self.bridge?.write(data) }
-      }
-      link.down = { [weak self] in
-        self?.admin = nil
-        self?.bridge?.stop()
-        self?.bridge = nil
-      }
+      configureMacHost(link, pair)
     #else
-      link.up = { [weak self] in self?.status = "Démarrage du moteur…" }
-      link.input = { [weak self] data in self?.receive(data) }
-      link.down = { [weak self] in
-        guard let self else { return }
-        self.cut()
-        self.packets = Packets()
-        self.status = "Reconnexion…"
-        self.limitReconnect()
-      }
-      limitReconnect()
+      configurePhoneCall(link)
     #endif
+    guard self.remote === link else { return }
     link.start()
   }
-  private func limitReconnect() {
+  func limitReconnect() {
     let token = UUID()
     waitingForAudio = token
     DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self] in
@@ -129,14 +84,27 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   }
   private var observers = [NSObjectProtocol]()
   #if os(macOS)
-    private var bridge: MacBridge?
+    var bridge: MacBridge?
+    var registration: Task<Void, Never>?
+    var revocation: Task<Void, Never>?
+    @Published var revoking = LocalTrust.shared.pending
+    @Published var voiceEnabled = false {
+      didSet {
+        if !voiceEnabled, remote != nil, bridge != nil {
+          bridge?.stop()
+          bridge = nil
+          remote?.denyVoice()
+        }
+      }
+    }
     @Published var mcpEnabled = false
     @Published var decisionsEnabled = false
     @Published var depositsEnabled = false
     @Published var readsEnabled = false
     @Published var adminEnabled = false { didSet { if !adminEnabled {remote?.expireLease()} } }
-    private var admin: MacSettings?
+    var admin: MacSettings?
   #else
+    var phoneCall = PhoneCall()
     private var commands = [(MPRemoteCommand, Any)]()
     private func lockControls() {
       let center = MPRemoteCommandCenter.shared()
@@ -158,6 +126,19 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
   #endif
   func begin(_ code: String = "", phone: Bool = false) {
+    guard !active else { return }
+    #if os(iOS)
+      let parts = code.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "|")
+      guard parts.count == 2, Data(base64Encoded: String(parts[1]))?.count == 32 else {
+        status = "Code Mac invalide"
+        return
+      }
+      authorizeCall { [weak self] in self?.startAudio(code, phone: false) }
+    #else
+      startAudio(code, phone: phone)
+    #endif
+  }
+  private func startAudio(_ code: String, phone: Bool) {
     guard !active else { return }
     active = true
     status = "Connexion…"
@@ -193,12 +174,13 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       self.stop("Connexion expirée")
     }
   }
-  private func receive(_ data: Data) {
+  func receive(_ data: Data) {
     do {
       var events = [(UInt8, Data)]()
       try packets.read(data) { events.append(($0, $1)) }
       for (kind, body) in events where active {
         switch kind {
+        case 86: stop("Sur le Mac, active « Autoriser la voix » puis relance l’appel.")
         case 88: stop("Vérifie le daemon et les modèles vocaux sur le Mac")
         case 82:
           waitingForAudio = nil
@@ -223,7 +205,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       }
     } catch { stop("Réponse audio illisible") }
   }
-  private func cut() {
+  func cut() {
     player?.stop()
     player = nil
     sounds.removeAll()
@@ -347,12 +329,15 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func stop(_ reason: String = "Micro coupé") {
     generation = UUID()
     #if os(macOS)
+    voiceEnabled = false
     mcpEnabled = false
     decisionsEnabled = false
     depositsEnabled = false
     readsEnabled = false
     adminEnabled = false
     admin = nil
+    #else
+    phoneCall.cancel()
     #endif
     remote?.stop()
     remote = nil

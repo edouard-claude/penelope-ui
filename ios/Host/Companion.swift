@@ -217,8 +217,12 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
-      let limited = ["ui.read","ui.deposit","ui.approvals","ui.decide","ui.mcp.url","ui.mcp.lookup"].contains(packet["method"] as? String ?? "")
-      let command = limited || packet["method"] as? String == "ui.command"
+      guard let method = DeviceMethod(rawValue: packet["method"] as? String ?? "") else {
+        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'refused'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
+        return
+      }
+      let limited = method.limited
+      let command = limited || method == .command
       guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
         web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":"offline"],in:nil,in:.page,completionHandler:nil)
         return
@@ -236,11 +240,11 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     if let action = map["sync"] as? [String:Any], let key = map["key"] as? String {
       Task { @MainActor in
         var body: Any = ["unpaired":true]
-        if let token = Pair.read()?.syncToken {
+        if let pair = Pair.read(), let token = pair.syncToken {
           do {
             var req = URLRequest(url:URL(string:"https://" + Pair.domain + ":8443/v1/sync")!)
             req.httpMethod = "POST"
-            req.httpBody = try JSONSerialization.data(withJSONObject: action)
+            req.httpBody = try pair.signedRequest(action)
             req.timeoutInterval = 9
             req.setValue("application/json", forHTTPHeaderField:"Content-Type")
             req.setValue("Bearer " + token, forHTTPHeaderField:"Authorization")

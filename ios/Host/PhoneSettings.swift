@@ -55,23 +55,18 @@ final class PhoneSettings {
     }
     data.append(10)
     transfer = nil
-    if packet["method"] as? String == "ui.deposit" {
+    guard let method = DeviceMethod(rawValue: packet["method"] as? String ?? "") else {
+      reply(["error":"refused"]); return
+    }
+    if method == .deposit {
       guard let fields=packet["params"] as? [String:Any], let id=fields["id"] as? String,
             let thread=fields["thread"] as? String,let size=fields["size"] as? Int,
             let ext=fields["ext"] as? String else {reply(["error":"deposit"]);return}
       transfer = [id,thread,String(size),ext].joined(separator:"|")
       if fields["offset"] as? Int == 0 {approvedTransfer=nil}
     }
-    switch packet["method"] as? String {
-    case "ui.read": biometricReason="Consulter Pénélope sur le Mac"
-    case "ui.approvals": biometricReason="Consulter les demandes de ce fil sur le Mac"
-    case "ui.decide": biometricReason="Confirmer cette décision sur le Mac"
-    case "ui.mcp.lookup": biometricReason="Analyser cette adresse MCP depuis le Mac"
-    case "ui.mcp.url": biometricReason="Ajouter ce serveur MCP HTTPS au Mac"
-    case "ui.deposit": biometricReason="Joindre ce fichier sur ton Mac"
-    default: biometricReason=""
-    }
-    consulting = !biometricReason.isEmpty
+    biometricReason = method.biometricReason
+    consulting = method.limited
     pending = data
     callback = reply
     generation = UUID()

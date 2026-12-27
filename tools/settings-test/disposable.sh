@@ -1,7 +1,9 @@
 #!/bin/sh
 cd "$(dirname "$0")/../.." || exit 1
 set -eu
-bin="$HOME/Library/Application Support/PenelopeSync/penelope"
+core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
+bin="$core/target/debug/penelope"
+umask 077
 export PENELOPE_HOME=$(mktemp -d /tmp/ui-qa.XXXXXX)
 export PENELOPE_SECRETS=file
 touch "$PENELOPE_HOME/.disposable-ui-test"
@@ -28,10 +30,14 @@ embedding = "local:example"
 tts = "local:example"
 stt = "local:example"
 TOML
-env -i HOME="$HOME" PATH="$PATH" PENELOPE_HOME="$PENELOPE_HOME" PENELOPE_SECRETS=file PENELOPE_PASSPHRASE="$(openssl rand -hex 24)" "$bin" daemon >"$PENELOPE_HOME/log" 2>&1 &
+env -i HOME="$PENELOPE_HOME" PATH="$PATH" PENELOPE_HOME="$PENELOPE_HOME" PENELOPE_SECRETS=file PENELOPE_PASSPHRASE="$(openssl rand -hex 24)" "$bin" daemon >"$PENELOPE_HOME/log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$PENELOPE_HOME"' EXIT
 for i in $(seq 1 60);do test -S "$PENELOPE_HOME/state/rpc.sock" && break; sleep 0.25;done
 test -S "$PENELOPE_HOME/state/rpc.sock" || { tail -6 "$PENELOPE_HOME/log";exit 1; }
 
-cargo test --locked settings::rpc::disposable -- --ignored
+if [ "$#" -gt 0 ]; then
+  env -i HOME="$PENELOPE_HOME" PATH="$PATH" PENELOPE_HOME="$PENELOPE_HOME" PENELOPE_SECRETS=file PENELOPE_ADMIN="$PENELOPE_ADMIN" "$@"
+else
+  (cd "$core" && cargo test --locked -p penelope-companion --features host settings::rpc::disposable -- --ignored)
+fi

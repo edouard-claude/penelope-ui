@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
-(cd "$core" && cargo build --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
+(cd "$core" && cargo build --release --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
 helper="$PWD/target/Penelope.app/Contents/Helpers/Voix.app"
 bin="$helper/Contents/MacOS"
 mkdir -p "$bin" "$helper/Contents/Resources"
@@ -13,20 +13,20 @@ else
   rm -f "$relay"
 fi
 cp assets/Ruban.icns "$helper/Contents/Resources/Ruban.icns"
-cp "$core/target/debug/penelope-companion" "$bin/penelope-companion.new"
+cp "$core/target/release/penelope-companion" "$bin/penelope-companion.new"
 mv -f "$bin/penelope-companion.new" "$bin/penelope-companion"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-companion"
-cp "$core/target/debug/penelope-sync" "$bin/penelope-sync.new"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-companion"
+cp "$core/target/release/penelope-sync" "$bin/penelope-sync.new"
 mv -f "$bin/penelope-sync.new" "$bin/penelope-sync"
-cp "$core/target/debug/penelope" "$bin/penelope.new"
+cp "$core/target/release/penelope" "$bin/penelope.new"
 mv -f "$bin/penelope.new" "$bin/penelope"
 ./tools/rtc.sh
 cp ios/Host/WebRTC-LICENSE.txt "$helper/Contents/Resources/"
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 mkdir -p "$helper/Contents/Frameworks"
 ditto "$rtc/WebRTC.framework" "$helper/Contents/Frameworks/WebRTC.framework"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper/Contents/Frameworks/WebRTC.framework"
-swiftc -swift-version 5 -F "$rtc" -Xlinker -rpath -Xlinker @executable_path/../Frameworks mac/*.swift ios/Host/Link/*.swift ios/Host/Voice/Wire.swift ios/Host/Voice/Duplex.swift -o "$bin/Voix.new"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper/Contents/Frameworks/WebRTC.framework"
+swiftc -O -swift-version 5 -F "$rtc" -Xlinker -rpath -Xlinker @executable_path/../Frameworks mac/*.swift ios/Host/Link/*.swift ios/Host/Voice/Wire.swift ios/Host/Voice/Duplex.swift -o "$bin/Voix.new"
 mv -f "$bin/Voix.new" "$bin/Voix"
 cat >"$helper/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -41,6 +41,6 @@ cat >"$helper/Contents/Info.plist" <<'PLIST'
 <key>NSLocalNetworkUsageDescription</key><string>Autoriser le dialogue avec ton iPhone appairé.</string>
 </dict></plist>
 PLIST
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-sync"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope"
-codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-sync"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope"
+codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper"

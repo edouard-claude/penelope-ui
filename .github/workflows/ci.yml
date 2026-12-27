@@ -13,7 +13,7 @@ jobs:
   rust:
     name: Rust · macOS et WebAssembly
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: penelope-ui
@@ -27,6 +27,12 @@ jobs:
           repository: edouard-claude/penelope
           ref: 5f67ae6b5f4f0b53cc9dc6cac387d74ed5387656
           path: penelope
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: edouard-claude/penelope-relay
+          ref: 426b23ca6907e6ef83d3a49440ee421767b76b59
+          path: penelope-relay
           persist-credentials: false
       - name: Préparer Rust stable
         run: |
@@ -43,3 +49,13 @@ jobs:
           for file in tools/*.sh tools/*/*.sh; do bash -n "$file"; done
           plutil -lint ios/Host/Info.plist ios/Host/Penelope.entitlements ios/Activity/Info.plist
           for file in ios/Host/*.swift ios/Host/*/*.swift ios/Activity/*.swift ios/Shared/*.swift ios/Tests/*.swift mac/*.swift; do swiftc -frontend -parse "$file"; done
+      - name: Vérifier le contrat des autorisations et les types Swift
+        run: |
+          (cd ../penelope && cargo run -q --locked -p penelope-companion --bin generate-methods) > "$RUNNER_TEMP/DeviceMethod.swift"
+          diff -u ios/Host/DeviceMethod.swift "$RUNNER_TEMP/DeviceMethod.swift"
+          ./tools/apple-check.sh
+      - name: Exercer les canaux du relais en boucle locale
+        run: |
+          (cd ../penelope && cargo build --locked -p penelope-cli -p penelope-companion --features penelope-companion/host)
+          ./tools/relay-test/check.sh
+          ./tools/settings-test/check.sh

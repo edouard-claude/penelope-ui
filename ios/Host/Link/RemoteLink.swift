@@ -18,6 +18,9 @@ final class RemoteLink {
   private var peer: Peer?
   private var credentials: [String: String] = [:]
   private var attempts = 0
+  private(set) var droppedSignals = 0
+  private var badStreak = 0
+  private var delayedRead: DispatchWorkItem?
   private var retry: DispatchWorkItem?
   private var monitor: NWPathMonitor?
   private var route: String?
@@ -25,7 +28,21 @@ final class RemoteLink {
   #if os(macOS)
   var allowControl: ()->Bool = {false}
   private var leaseFile: URL {URL.applicationSupportDirectory.appending(path:"PenelopeSync/control.ready")}
-  func expireLease(){if mac {try? FileManager.default.removeItem(at:leaseFile)}}
+  func expireLease(){
+    #if !RELAY_TEST
+    if mac {try? FileManager.default.removeItem(at:leaseFile)}
+    #endif
+  }
+  private var heartbeat: DispatchWorkItem?
+  private weak var heartbeatSocket: URLSessionWebSocketTask?
+  private func startControl(_ ws: URLSessionWebSocketTask) {
+    guard heartbeatSocket !== ws else { return }
+    #if RELAY_TEST
+      heartbeatStarts += 1
+    #endif
+    heartbeatSocket = ws
+    checkControl(ws)
+  }
   private func checkControl(_ ws:URLSessionWebSocketTask){
     guard active, socket === ws, mac else{return}
     ws.sendPing { [weak self,weak ws] err in
@@ -35,9 +52,11 @@ final class RemoteLink {
         if self.allowControl() && self.pair.phone != nil{
           try? Data().write(to:self.leaseFile,options:.atomic)
         }else{ self.expireLease() }
-        DispatchQueue.main.asyncAfter(deadline:.now()+4){ [weak self, weak ws] in
+        let work = DispatchWorkItem { [weak self, weak ws] in
           if let ws {self?.checkControl(ws)}
         }
+        self.heartbeat = work
+        DispatchQueue.main.asyncAfter(deadline:.now()+4, execute:work)
       }
     }
   }
@@ -76,6 +95,8 @@ final class RemoteLink {
       connect()
     }
     func simulateHandover() { reconnect() }
+    func sendMalformedTestFrame() { socket?.send(.string("v1.invalid")) { _ in } }
+    private(set) var heartbeatStarts = 0
   #endif
   private func connect() {
     guard active else { return }
@@ -88,10 +109,28 @@ final class RemoteLink {
       }
     #endif
     var request = URLRequest(url: url)
-    request.setValue("Bearer " + (pair.owner ?? pair.token), forHTTPHeaderField: "Authorization")
+    var bearer = pair.owner ?? pair.token
+    #if os(macOS) && !RELAY_TEST
+      // La rotation du jeton du relais ne doit pas modifier l’identité de l’iPhone.
+      if mac && pair.host == Pair.domain {
+        let file = URL.applicationSupportDirectory.appending(path: "PenelopeSync/relay/admin")
+        if let raw = try? String(contentsOf: file, encoding: .utf8) {
+          let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+          guard token.count == 64, token.allSatisfy({ $0.isHexDigit }) else {
+            error("Jeton d’administration invalide")
+            return
+          }
+          bearer = token
+        }
+      }
+    #endif
+    request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
     if mac { request.setValue(pair.token, forHTTPHeaderField: "X-Phone") }
     let ws = Self.session.webSocketTask(with: request)
     ws.maximumMessageSize = 65536
+    #if RELAY_TEST
+      heartbeatStarts = 0
+    #endif
     socket = ws
     ws.resume()
     read(ws)
@@ -105,7 +144,7 @@ final class RemoteLink {
     ws.receive { [weak self, weak ws] result in
       DispatchQueue.main.async {
         guard let self, let ws, self.socket === ws else { return }
-        guard case .success(.string(let value)) = result else {
+        guard case .success(let message) = result else {
           if self.mac, (ws.response as? HTTPURLResponse)?.statusCode == 401 {
             self.error("Jeton d’administration refusé")
             return
@@ -113,8 +152,21 @@ final class RemoteLink {
           self.reconnect()
           return
         }
-        do { try self.handle(value) } catch {
-          self.error("Appairage ou signature invalide")
+        do {
+          guard case .string(let value) = message else { throw URLError(.cannotParseResponse) }
+          try self.handle(value)
+          self.badStreak = 0
+        } catch {
+          // Ne jamais journaliser une enveloppe ni déconnecter le Mac sur une trame invalide.
+          self.droppedSignals &+= 1
+          self.badStreak = min(6, self.badStreak + 1)
+          let work = DispatchWorkItem { [weak self, weak ws] in
+            guard let self, let ws, self.socket === ws else { return }
+            self.read(ws)
+          }
+          self.delayedRead = work
+          DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(25 << self.badStreak), execute: work)
           return
         }
         if self.socket === ws { self.read(ws) }
@@ -132,11 +184,15 @@ final class RemoteLink {
   }
   private func handle(_ text: String) throws {
     if text.first == "{" {
-      credentials = try JSONDecoder().decode([String: String].self, from: Data(text.utf8))
+      let incoming = try JSONDecoder().decode([String: String].self, from: Data(text.utf8))
+      guard incoming["user"]?.isEmpty == false, incoming["password"]?.isEmpty == false else {
+        throw URLError(.badServerResponse)
+      }
+      credentials = incoming
       if mac {
         attempts = 0
         #if os(macOS)
-        if let socket {checkControl(socket)}
+        if let socket {startControl(socket)}
         #endif
         status(pair.phone == nil ? "Scanne le QR sur l’iPhone" : "iPhone associé · en attente")
       }
@@ -160,8 +216,11 @@ final class RemoteLink {
       else { return }
       let pin = try msg.verified(pair.phone)
       if pair.phone == nil {
-        pair.phone = pin
-        try trusted(pair)
+        var candidate = pair
+        candidate.phone = pin
+        do { try trusted(candidate) }
+        catch { self.error("Échec de la sauvegarde de l’association"); return }
+        pair = candidate
       }
       self.call = call
       negotiate(offer)
@@ -212,6 +271,10 @@ final class RemoteLink {
       host: pair.host, user: user, password: password, offer: offer, forceRelay: forceRelay)
   }
   func send(_ data: Data) { if connected { peer?.send(data) } }
+  func denyVoice() {
+    guard mac, !settings, connected else { return }
+    send(Data([0,0,0,1,86]))
+  }
   private func resetPeer() {
     peer?.close()
     peer = nil
@@ -225,7 +288,12 @@ final class RemoteLink {
   private func clear() {
     #if os(macOS)
     expireLease()
+    heartbeat?.cancel()
+    heartbeat = nil
+    heartbeatSocket = nil
     #endif
+    delayedRead?.cancel()
+    delayedRead = nil
     retry?.cancel()
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil

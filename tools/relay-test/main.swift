@@ -71,8 +71,13 @@ p.input = { data in
       n += 1
       sequence = ""
       if n == 1 {
-        p.simulateHandover()
+        p.sendMalformedTestFrame()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+          precondition(h.droppedSignals == 1 && h.heartbeatStarts == 1)
+          p.simulateHandover()
+        }
       } else {
+        precondition(h.heartbeatStarts == 1)
         engine?.stop()
         print("OK aller-retour, reconnexion, TURN forcé = \(relay)")
         exit(0)
