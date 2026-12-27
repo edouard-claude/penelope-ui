@@ -542,11 +542,37 @@ fn phone_request(mut packet: Value) -> Value {
         Err(_) => json!({"error":"refused"}),
     }
 }
+// L'autorisation du compagnon est vérifiée par le binaire du cœur livré avec le Mac.
+// En cas de panne ou de version incompatible, aucune action n’est envoyée.
+fn authorized(envelope: &Value) -> std::io::Result<bool> {
+    use std::process::{Command, Stdio};
+    let exe = std::env::current_exe()?;
+    let Some(contents) = exe.parent().and_then(|p| p.parent()) else {
+        return Ok(false);
+    };
+    let mut child = Command::new(contents.join("Helpers/Voix.app/Contents/MacOS/penelope-sync"))
+        .arg("device-access")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let sent = child
+        .stdin
+        .take()
+        .is_some_and(|mut input| serde_json::to_writer(&mut input, envelope).is_ok());
+    Ok(child.wait()?.success() && sent)
+}
 pub(crate) fn serve_phone() {
-    let Ok(packet) = serde_json::from_reader(std::io::stdin().take(262145)) else {
+    let Ok(mut envelope) = serde_json::from_reader::<_, Value>(std::io::stdin().take(270000))
+    else {
         return;
     };
-    let _ = serde_json::to_writer(std::io::stdout(), &phone_request(packet));
+    let reply = if authorized(&envelope).unwrap_or(false) {
+        phone_request(envelope["packet"].take())
+    } else {
+        json!({"error":"denied"})
+    };
+    let _ = serde_json::to_writer(std::io::stdout(), &reply);
 }
 #[test]
 fn no_general_rpc() {

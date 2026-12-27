@@ -24,7 +24,13 @@ Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claud
 2. **Ajuster.** Déplace un nœud, modifie sa consigne ou relie la décision à une étape précédente. La publication sur le Mac demande une action explicite.
 3. **Suivre.** Le moteur fournit la trace de l’exécution. Une décision s’applique au passage courant dans la boucle. Un ancien clic ne valide pas le passage suivant.
 
-Les cartes d’approbation affichent les choix autorisés par le moteur. Les widgets produits par le modèle décrivent des formes et des valeurs que Rust transforme en SVG. Le studio accepte aussi des scripts Rhai de confiance.
+Les cartes d’approbation affichent les choix autorisés par le moteur. La consultation sur iPhone démarre sur demande. Chaque décision nécessite sa propre authentification.
+
+## Créer un widget dans Atelier
+
+Ouvre **Widgets → Créer** et dicte ou saisis une description. Par exemple, « Quand je cherche des restaurants, affiche une carte OpenStreetMap avec un point par adresse ». Vérifie l’aperçu, demande une modification en texte, puis choisis **Publier dans le chat**. Le modèle peut alors proposer ce widget quand il dispose des coordonnées.
+
+Le moteur compose des cartes, listes, graphiques à barres, indicateurs, jauges et textes. Une nouvelle combinaison de ces blocs ne demande aucune mise à jour. Un nouveau type de rendu demande un composant compatible. Le fond de carte est chargé uniquement sur demande, directement depuis [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Sur iPhone
 

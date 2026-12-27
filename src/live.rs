@@ -18,6 +18,10 @@ pub struct Link {
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     pub routing: bool,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
+    pub library: Value,
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
+    pub widget_error: String,
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
     pub presence: Value,
     pub seq: u64,
     pub queue: Vec<Value>,
@@ -89,6 +93,10 @@ impl State {
         }
         self.link.routing = v["routing"] == 1;
         self.link.seq = seq;
+        self.link.library = v["widgets"].clone();
+        if let Some(e) = v["widget_error"].as_str() {
+            self.link.widget_error = e.into();
+        }
         self.link.notes = v["notes"].as_array().cloned().unwrap_or_default();
         if self.link.routing {
             self.link.models.clear();
@@ -135,7 +143,14 @@ impl State {
         if changed {
             self.save_metadata()
         }
-        let mut status = "À jour";
+        let mut status = if self.link.library["drafts"].as_array().is_some_and(|d| {
+            d.iter()
+                .any(|w| matches!(w["state"].as_str(), Some("started" | "pending")))
+        }) {
+            "En cours"
+        } else {
+            "À jour"
+        };
         let mut source = "JetStream";
         for t in v["turns"].as_array().into_iter().flatten() {
             let Some(session) = t["session"].as_str() else {
@@ -231,7 +246,9 @@ impl State {
                 } else {
                     &parsed
                 };
-                if matches!(artifact["kind"].as_str(), Some("workflow" | "widget")) {
+                if let Some(view) = widgets::presentation(&result["view"]) {
+                    widget = Some(view);
+                } else if matches!(artifact["kind"].as_str(), Some("workflow" | "widget")) {
                     match artifacts::decode(artifact, i) {
                         Some(artifacts::Draft::Flow(f)) => {
                             flow = Some(self.flows.len());
@@ -363,6 +380,7 @@ pub fn use_live(mut s: Store) {
                 .unwrap_or_default();
             if sent
                 || v["presence"] != s.peek().link.presence
+                || v["widgets"] != s.peek().link.library
                 || (v["routing"] == 1 && !s.peek().link.routing)
                 || v["seq"].as_u64() != Some(s.peek().link.seq)
                 || matches!(

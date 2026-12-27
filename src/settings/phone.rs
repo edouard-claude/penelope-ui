@@ -52,6 +52,7 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
             "Dans Voix sur le Mac, active « Autoriser les consultations » pour cet iPhone."
         }
         Some("denied") => "Sur le Mac, autorise les réglages de cet iPhone dans Pénélope · Voix.",
+        Some("busy") => "Une autre demande est en cours. Attends sa réponse avant de réessayer.",
         Some("auth") => "Authentification requise sur l’iPhone.",
         Some("voice") => "Termine la conversation vocale avant de piloter le Mac.",
         Some("offline") => "Mac indisponible. Vérifie que l’accès iPhone est actif.",

@@ -17,6 +17,7 @@ pub(super) fn PhoneBar() -> Element {
     rsx! {
         div{class:"phonebar",
             Btn{icon:"panel-left",tip:"Fils et navigation",onclick:move |_|s.write().drawer=1}
+            if !matches!(a.page,Chat|Atelier|Missions){Crumbs{}}
             span{class:"cut", "{title}"}
 
             span{class:"grow"}
@@ -163,7 +164,7 @@ pub(super) fn AtelierView() -> Element {
                 (Library,"workflow","Workflows","Créer, modifier et lancer un workflow"),
                 (Rules,"clock-3","Automatisations","Planifier les exécutions"),
                 (Memory,"brain","Mémoire","Organiser les notes et les joindre au chat"),
-                (Widgets,"blocks","Widgets","Créer et tester une visualisation"),
+                (Widgets,"blocks","Widgets","Galerie et création en langage naturel"),
             ]{
                 button{class:"wide",aria_label:name,onclick:move |_|s.write().nav(p),Icon{name:icon}
                     span{class:"grow",strong{"{name}"}small{"{detail}"}}Icon{name:"chevron-right"}}
@@ -174,4 +175,10 @@ pub(super) fn AtelierView() -> Element {
             }
         }
     }
+}
+
+#[component]
+pub(super) fn Crumbs() -> Element {
+    let mut s = store();
+    rsx! {div{class:"atelierCrumb",button{onclick:move |_|s.write().nav(Atelier),"Atelier"} Icon{name:"chevron-right"}}}
 }

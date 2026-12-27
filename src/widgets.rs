@@ -1,28 +1,9 @@
 use super::*;
+use serde_json::{Value, json};
+mod map;
+mod studio;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-const DIAL: &str = r##"let svg = "";
-for i in 0..48 {
-    let a = (i * 5.6 - 222.0) * 0.017453;
-    let x = 180.0 + 102.0 * cos(a);
-    let y = 140.0 + 102.0 * sin(a);
-    let c = if i * 100 < value * 48 {
-        if i < 36 { "#b4a2ff" } else { "#ffb571" }
-    } else { "#444655" };
-    svg += `<circle cx="${x}" cy="${y}" r="4" fill="${c}"/>`;
-}
-svg + `<text x="180" y="144" font-size="44">${value}%</text><text x="180" y="170">Capacité utilisée</text>`"##;
-const WAVES: &str = r##"let svg = "";
-for i in 0..9 {
-    let path = "M0 230 ";
-    for j in 0..91 {
-        let x = j * 4;
-        let y = 175 - i*10 + value*0.4 *
-            sin(x/49.0 + i*0.4 + value/24.0);
-        path += `L${x} ${y} `;
-    }
-    svg += `<path d="${path}L360 230Z" stroke="#8beed1" fill="#11312d" opacity=".68"/>`;
-}
-svg + `<text x="180" y="30">${value} tâches</text>`"##;
+pub use studio::Studio;
 #[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, PartialEq)]
 pub struct Widget {
@@ -30,50 +11,12 @@ pub struct Widget {
     pub code: String,
     pub value: i32,
 }
-impl Default for Widget {
-    fn default() -> Self {
-        Self::sample(0)
-    }
-}
 impl Widget {
-    fn sample(i: usize) -> Self {
-        let (name, code) = if i == 0 {
-            ("Charge des missions", DIAL)
-        } else {
-            ("Marée de tâches", WAVES)
-        };
-        Self {
-            name: name.into(),
-            code: code.into(),
-            value: 68,
-        }
-    }
     fn draw(&self) -> Result<String, String> {
-        if let Some(data) = self.code.strip_prefix("scene:v1:") {
-            return Ok(image(&artifacts::render(data, self.value)?));
-        }
-        if self.code.len() > 12000 {
-            return Err("Script trop long".into());
-        }
-        let mut engine = rhai::Engine::new();
-        engine
-            .set_max_operations(60000)
-            .set_max_call_levels(12)
-            .set_max_variables(48)
-            .set_max_expr_depths(32, 16)
-            .set_max_string_size(60000)
-            .set_max_array_size(64)
-            .set_max_map_size(32)
-            .disable_symbol("eval");
-        engine
-            .register_fn("sin", f64::sin)
-            .register_fn("cos", f64::cos);
-        let mut scope = rhai::Scope::new();
-        scope.push_constant("value", self.value);
-        let fragment = engine
-            .eval_with_scope::<String>(&mut scope, &self.code)
-            .map_err(|e| e.to_string())?;
-        Ok(image(&fragment))
+        let data = self.code.strip_prefix("scene:v1:").ok_or(
+            "Ancien script local. Recrée ce widget en décrivant son rendu dans la galerie.",
+        )?;
+        Ok(image(&artifacts::render(data, self.value)?))
     }
 }
 fn image(fragment: &str) -> String {
@@ -84,6 +27,13 @@ fn image(fragment: &str) -> String {
 }
 #[component]
 pub fn Preview(widget: Widget) -> Element {
+    if let Some(v) = widget.view() {
+        return rsx! {Presentation{view:v}};
+    }
+    rsx! {Drawing{widget}}
+}
+#[component]
+fn Drawing(widget: Widget) -> Element {
     let mut value = use_signal(|| widget.value);
     let mut w = widget.clone();
     w.value = value();
@@ -113,127 +63,82 @@ pub fn Preview(widget: Widget) -> Element {
         }
     }
 }
-#[component]
-pub fn Studio() -> Element {
-    let mut s = store();
-    let a = s.read();
-    let mut w = use_signal(|| s.peek().widget.clone());
-    let mut rev = use_signal(|| 0);
-    rsx! {
-        h1 { "Widgets" }
-        details{class:"approvalBox",summary{"Intégrés · Approbations"} small{"Outils et MCP · Workflows et plans · Mémoire · Budget · Effets incertains"} crate::approvals::Inbox{}}
-        h3{"Widgets sur mesure"}
-        small { "Script Rhai · rendu local par Rust" }
-        div { class: "bar row",
-            for (i, title) in ["Charge des missions", "Marée de tâches"].into_iter().enumerate() {
-                button {
-                    class: "outline",
-                    onclick: move |_| {
-                        let sample = Widget::sample(i);
-                        s.write().widget = sample.clone();
-                        w.set(sample);
-                        rev += 1;
-                    },
-                    Icon { name: "code-xml" }
-                    "{title}"
-                }
-            }
-        }
-        div { class: "lab",
-            div {
-                label {
-                    "Nom"
-                    input {
-                        class: "field",
-                        value: "{a.widget.name}",
-                        oninput: move
-                                | e | s.write().widget.name = e.value(),
-                    }
-                }
-                label {
-                    "Fonction de rendu · Rhai"
-                    textarea {
-                        id: "sourceCode",
-                        class: "field",
-                        spellcheck: "false",
-                        value: "{a.widget.code}",
-                        oninput: move |e| s.write().widget.code = e.value(),
-                    }
-                }
-                Btn {
-                    icon: "play",
-                    class: "primary",
-                    label: "Exécuter",
-                    onclick: move |_| {
-                        w.set(s.peek().widget.clone());
-                        rev += 1;
-                    },
-                }
-            }
-            div {
-                b { "Aperçu dynamique" }
-                Preview { key: "{rev}", widget: w() }
-                div { class: "pile",
-                    Btn {
-                        icon: "bookmark",
-                        label: "Enregistrer",
-                        class: "outline",
-                        onclick: move |_| {
-                            let item = w();
-                            s.write().saved.push(item)
-                        },
-                    }
-                    Btn {
-                        icon: "send",
-                        label: "Insérer dans le fil",
-                        class: "primary",
-                        onclick: move |_| {
-                            let mut x = s.write();
-                            let ti = x.ti;
-                            x.threads[ti]
-                                .posts
-                                .push(Post {
-                                    active:false,key:live::id(),metrics:None,approval:None,via:"Atelier local".into(),
-                                    question: format!("Afficher {}", w.read().name),
-                                    answer: "Widget local".into(),
-                                    widget: Some(w()),
-                                    flow: None,
-                                });
-                            x.thread(ti)
-                        },
-                    }
-                }
-                p { class: "muted", "Fil actif · {a.threads[a.ti].name}" }
-            }
-        }
-        h3 { "Mes widgets · session locale" }
-        for (i, item) in a.saved.iter().enumerate() {
-            button {
-                class: "outline",
-                onclick: move |_| {
-                    let mut x = s.write();
-                    x.widget = x.saved[i].clone();
-                    w.set(x.widget.clone());
-                    rev += 1;
-                },
-                Icon { name: "blocks" }
-                "{item.name}"
-            }
-        }
-    }
-}
 #[test]
-fn samples_render() {
-    for i in 0..2 {
-        let w = Widget::sample(i);
-        assert!(w.draw().unwrap().len() > 1000)
-    }
-}
-#[test]
-fn infinite_loop_stops() {
+fn legacy_script_is_inert() {
     let w = Widget {
+        name: "ancien".into(),
         code: "loop {}".into(),
-        ..Widget::default()
+        value: 10,
     };
-    assert!(w.draw().is_err())
+    assert!(w.draw().is_err());
+    assert!(w.view().is_none());
+}
+fn text(v: &Value) -> String {
+    v.as_str().map(str::to_owned).unwrap_or_else(|| {
+        if v.is_number() {
+            v.to_string()
+        } else {
+            String::new()
+        }
+    })
+}
+fn rows(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+pub fn presentation(view: &Value) -> Option<Widget> {
+    if !(1..=5).contains(&rows(&view["blocks"]).len()) || view.to_string().len() > 96000 {
+        return None;
+    }
+    Some(Widget {
+        name: text(&view["name"]),
+        code: format!("view:v1:{view}"),
+        value: 0,
+    })
+}
+impl Widget {
+    fn view(&self) -> Option<Value> {
+        serde_json::from_str(self.code.strip_prefix("view:v1:")?).ok()
+    }
+    pub fn key(&self) -> String {
+        self.view().map(|v| text(&v["key"])).unwrap_or_default()
+    }
+}
+
+#[component]
+fn Presentation(view: Value) -> Element {
+    rsx! {
+        section{class:"presentation",
+            strong{{text(&view["name"])}}
+            for (index,b) in rows(&view["blocks"]).iter().take(5).enumerate(){
+                div{key:"{index}",class:"dataBlock",
+                    small{{text(&b["title"])}}
+                    match b["kind"].as_str(){
+                        Some("map")=>rsx!{map::Map{data:b["data"].clone()}},
+                        Some("bars"|"list")=>rsx!{Items{data:b["data"].clone(),bars:b["kind"]=="bars"}},
+                        Some("metric")=>rsx!{strong{class:"metricValue",{text(&b["data"])}}},
+                        Some("text")=>rsx!{span{{text(&b["data"])}}},
+                        Some("gauge")=>rsx!{b{{text(&b["data"])}" %"} progress{max:"100",value:text(&b["data"])}},
+                        _=>rsx!{small{"Présentation non prise en charge."}}
+                    }
+                }
+            }
+        }
+    }
+}
+#[component]
+fn Items(data: Value, bars: bool) -> Element {
+    let items = rows(&data);
+    let max = items
+        .iter()
+        .filter_map(|r| r["value"].as_f64())
+        .map(f64::abs)
+        .fold(0.0, f64::max)
+        .max(f64::EPSILON);
+    rsx! {for r in items.iter().take(40){
+        div{class:"dataItem",
+            div{class:"row",span{class:"grow",{text(&r["label"])}}if bars{b{{text(&r["value"])}}}}
+            if bars{progress{max:"1",value:(r["value"].as_f64().unwrap_or_default().abs()/max).to_string()}}
+            if r["detail"].is_string(){small{{text(&r["detail"])}}}
+        }
+    }}
 }

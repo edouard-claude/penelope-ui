@@ -242,7 +242,7 @@ pub fn ChatView() -> Element {
                     }else{crate::markdown::Answer{text:p.answer.clone()}}
                     if let Some(w) = &p.widget {
                         widgets::Preview { widget: w.clone() }
-                        button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.widget=w.clone();x.nav(Widgets)}},"Ouvrir dans Widgets"}
+                        button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.nav(Widgets);x.widget_focus=w.key()}},"Ouvrir dans Widgets"}
                     }
                     if let Some(j) = p.flow {
                         div { class: "wfanswer",
@@ -580,14 +580,8 @@ pub fn Details() -> Element {
                 },
                 _ => rsx! {
                     section {
-                        h3 { "Contrat du widget" }
-                        p {
-                            "Le script Rhai reçoit value, un entier entre 0 et 100. Il renvoie un fragment SVG de 360 × 230."
-                        }
-                        p {
-                            "Le moteur Rust limite les opérations et la taille du résultat. L’aperçu utilise une image sans accès au DOM."
-                        }
-                        p { "Prototype pour scripts de confiance. Aucun appel au daemon ni au modèle." }
+                        h3 { "Galerie" }
+                        p {"Décris le résultat souhaité, vérifie l’aperçu puis publie le widget pour les conversations."}
                     }
                     Btn {
                         icon: "message-square",

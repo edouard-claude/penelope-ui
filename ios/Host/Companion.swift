@@ -28,7 +28,7 @@ final class BundleFiles: NSObject, WKURLSchemeHandler {
       headerFields: [
         "Content-Type": mime, "Access-Control-Allow-Origin": "penui://app",
         "Content-Security-Policy":
-          "default-src 'none'; script-src 'self' 'unsafe-eval' penui:; style-src 'self' 'unsafe-inline'; connect-src penui:; img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; script-src 'self' 'unsafe-eval' penui:; style-src 'self' 'unsafe-inline'; connect-src penui:; img-src data: https://tile.openstreetmap.org; font-src data:; base-uri 'none'; form-action 'none'",
       ])!
     task.didReceive(response)
     task.didReceive(body)
@@ -134,6 +134,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   private(set) lazy var web: WKWebView = {
     let config = WKWebViewConfiguration()
     config.setURLSchemeHandler(BundleFiles(), forURLScheme: "penui")
+    config.applicationNameForUserAgent = "PenelopeUI/1.0 (+https://github.com/edouard-claude/penelope-ui)"
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(self, name: "penelope")
     let view = WKWebView(frame: .zero, configuration: config)
@@ -178,6 +179,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if message.body as? String == "commandEnd" {
+      guard !settings.inFlight else{return}
       commanding=false
       if !controlling {settings.close()}
       return
@@ -219,6 +221,10 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       let command = limited || packet["method"] as? String == "ui.command"
       guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
         web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":"offline"],in:nil,in:.page,completionHandler:nil)
+        return
+      }
+      guard !settings.inFlight else {
+        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'busy'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
         return
       }
       if command {commanding=true;consulting=limited}

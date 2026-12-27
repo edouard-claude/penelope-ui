@@ -411,8 +411,9 @@ fn approval(p: &Value) -> Reply {
         }
     }
     let answer = local("approvals", query)?;
-    let modern = answer["cards"].is_array();
-    let list = if modern { &answer["cards"] } else { &answer };
+    let list = answer
+        .get("cards")
+        .ok_or("Mets à jour le moteur du Mac pour gérer les approbations.")?;
     let mut cards = Vec::new();
     for a in list.as_array().ok_or(invalid)? {
         if a["state"] != "pending"
@@ -426,25 +427,7 @@ fn approval(p: &Value) -> Reply {
             continue;
         }
         let payload = &a["payload"];
-        let actions = if modern {
-            a["actions"].clone()
-        } else {
-            match a["kind"].as_str() {
-                Some("effect_unknown") => json!(["done", "retry", "deny"]),
-                Some("budget_exceeded") if payload["checkpoint"] == true => json!(["once", "deny"]),
-                Some("budget_exceeded") => json!([]),
-                _ if payload["contradiction"] == true => json!([]),
-                Some("tool_call")
-                    if a["subject"] == "http_fetch"
-                        && payload["arguments"]["url"].is_string()
-                        && payload["every_time"] != true
-                        && payload["checkpoint"] != true =>
-                {
-                    json!(["once", "always", "deny"])
-                }
-                _ => json!(["once", "deny"]),
-            }
-        };
+        let actions = a["actions"].clone();
         if deciding {
             let action = p["action"].as_str().ok_or(invalid)?;
             if !actions
@@ -458,19 +441,10 @@ fn approval(p: &Value) -> Reply {
                 .as_str()
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && s.len() <= 1024);
-            let saved = if modern {
-                local(
-                    "approval.decide",
-                    json!({"id":id,"action":action,"confirmed":true,"reason":reason}),
-                )
-            } else if action == "deny" {
-                local("deny", json!({"id":id,"reason":reason}))
-            } else {
-                local(
-                    "approve",
-                    json!({"id":id,"always":action=="always","effect":match action{"done"|"retry"=>Some(action),_=>None}}),
-                )
-            }?;
+            let saved = local(
+                "approval.decide",
+                json!({"id":id,"action":action,"confirmed":true,"reason":reason}),
+            )?;
             return Ok(json!({"state":saved["state"],"rule":saved["rule_created"].is_string()}));
         }
         let mut info = json!({});

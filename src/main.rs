@@ -130,8 +130,8 @@ struct State {
     ni: usize,
     rules: Vec<Rule>,
     ai: usize,
-    widget: Widget,
-    saved: Vec<Widget>,
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
+    widget_focus: String,
 }
 impl State {
     fn new() -> Self {
@@ -186,8 +186,7 @@ impl State {
             ni: 0,
             rules,
             ai: 0,
-            widget: Widget::default(),
-            saved: vec![],
+            widget_focus: String::new(),
         }
     }
     fn has_thread_notes(&self) -> bool {
@@ -199,7 +198,7 @@ impl State {
     fn has_inspector(&self) -> bool {
         match self.page {
             Chat => self.has_thread_notes(),
-            Atelier => false,
+            Atelier | Widgets => false,
             Missions => !self.runs.is_empty(),
             Rules => !self.rules.is_empty(),
             _ => true,
@@ -208,6 +207,7 @@ impl State {
     fn nav(&mut self, p: Page) {
         self.drawer = 0;
         self.page = p;
+        self.widget_focus.clear();
         self.command = None;
         self.query = None;
         self.error.clear();
@@ -406,6 +406,7 @@ fn App() -> Element {
             {include_str!("mobile.css")}
             {include_str!("motion.css")}
             {include_str!("approvals.css")}
+            {include_str!("gallery.css")}
         }
         div {
             id: "shell",
@@ -648,12 +649,13 @@ fn Top() -> Element {
                 },
             }
             div { class: "tablist grow",
-                if a.page != Chat {
+                if !matches!(a.page,Chat|Atelier|Missions) {mobile::Crumbs{}}
+                if !matches!(a.page,Chat|Atelier) {
                     button {
                         class: "active",
                         onclick: move |_| {
                             let mut a = s.write();
-                            if matches!(a.page, Editor | Live) {
+                            if a.page==Widgets{a.widget_focus.clear()}else if matches!(a.page, Editor | Live) {
                                 a.nav(Library)
                             } else {
                                 a.drawer = if a.drawer == 2 { 0 } else { 2 };

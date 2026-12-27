@@ -10,4 +10,4 @@ Les composants Rust et les ponts Apple sont maintenus sur la branche `main`. Les
 
 Le pilotage distant peut modifier les réglages du Mac. N’autoriser qu’un téléphone de confiance. La révocation n’efface pas les données déjà téléchargées. Le mode de secours peut transmettre l’historique et les notes partagées à un fournisseur tiers.
 
-Les scènes générées sont déclaratives. Le studio Rhai reste réservé aux scripts de confiance. Les limites d’exécution du studio ne constituent pas un bac à sable.
+Le moteur valide les blocs et les arguments avant affichage. Le client ne lance plus les anciens scripts Rhai. Le chargement volontaire du fond OpenStreetMap communique la zone visible et l’adresse IP du client au fournisseur de tuiles.

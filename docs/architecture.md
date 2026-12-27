@@ -22,3 +22,15 @@ Le [pont RPC](../src/settings/rpc.rs) contrôle les permissions du jeton et de l
 ## Modifier le contrat
 
 Pour une nouvelle action, mettre à jour le moteur et ses tests, le gestionnaire côté Mac, les vues partagées puis l’[index RPC](moteur.md). Garder les capacités natives dans les adaptateurs Apple. Les scripts de génération et les contrôles à lancer figurent dans [Contribuer](../CONTRIBUTING.md).
+
+## Galerie et demandes d’accès
+
+Le client envoie une description et, pour une modification, la révision de départ. Le module Rust `penelope-sync` demande une proposition au modèle sans outils, valide les blocs et leurs exemples, puis projette le brouillon depuis le journal. Publier et supprimer sont des opérations distinctes. La publication compare la révision de départ à la version courante.
+
+Pour les réponses, le moteur fournit au modèle les noms, usages et signatures des widgets publiés. Il valide les arguments du composant sélectionné et fige la présentation du tour. Une erreur d’identifiant est récupérable si une seule signature correspond. La présentation dans les anciens messages reste indépendante des modifications de la galerie.
+
+La première version du contrat accepte 24 widgets publiés, 5 blocs par widget et 40 lignes par argument de liste. Le client dessine les données et gère les interactions locales. Le fond de carte utilise les [tuiles OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) uniquement après un geste explicite.
+
+Le pont de Pénélope Voix ajoute les droits choisis localement au paquet de l’appareil appairé. La commande `penelope-sync device-access` vérifie les droits avant le routage RPC. Le daemon définit les choix des cartes et vérifie la décision. Le client maintient des contrôles de forme, masque les informations sensibles et limite les commandes disponibles. Face ID protège le geste sur l’iPhone. Seul le moteur applique la décision.
+
+Les scripts de compilation Mac acceptent `PENELOPE_MAC_SIGN_IDENTITY` pour sélectionner une identité Apple locale stable. L’identité reste hors du dépôt. Sans cette variable la signature reste ad hoc. Voir la [documentation Apple sur les exigences de signature](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).

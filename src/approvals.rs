@@ -110,8 +110,8 @@ pub(super) fn Inbox(
     let mut data = use_signal(|| None::<Result<Value, &'static str>>);
     let mut version = use_signal(|| 0u32);
     let request = json!({"name":"approvals","thread":thread,"id":id,"scope":"paired"});
-    let initial = cfg!(feature = "desktop")
-        || (cfg!(feature = "apple-shell") && id.is_empty() && blocked.is_none());
+    // Un montage, même dans un volet replié, ne doit jamais déclencher Face ID.
+    let initial = cfg!(feature = "desktop");
     let mut load = move |_| {
         if busy() {
             return;

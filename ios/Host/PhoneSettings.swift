@@ -17,6 +17,8 @@ final class PhoneSettings {
   private var biometricReason = ""
   private var authorizedUntil = Date.distantPast
 
+  var inFlight:Bool {callback != nil}
+
   func close() {
     generation = UUID()
     auth?.invalidate()
@@ -44,7 +46,8 @@ final class PhoneSettings {
   }
 
   func request(_ packet:[String:Any], reply:@escaping ([String:Any])->Void) {
-    guard callback == nil, UIApplication.shared.applicationState == .active,
+    guard callback == nil else {reply(["error":"busy"]);return}
+    guard UIApplication.shared.applicationState == .active,
       var data = try? JSONSerialization.data(withJSONObject:packet),data.count <= 262144
     else {reply(["error":"refused"]);return}
     guard let pair = Pair.read(), pair.identity != nil, pair.owner == nil else {
@@ -88,7 +91,7 @@ final class PhoneSettings {
   private func authenticate() {
     let current=generation
     Task { @MainActor in
-      guard callback != nil, current == generation,ready else{return}
+      guard callback != nil, current == generation, ready, pending != nil, auth == nil else {return}
       if transfer != nil ? approvedTransfer != transfer : (consulting || Date() >= authorizedUntil) {
         let context=LAContext()
         auth=context
@@ -110,16 +113,23 @@ final class PhoneSettings {
     link=remote
     remote.settings=true
     remote.trusted={_ in }
-    remote.up={ [weak self] in self?.ready=true;self?.authenticate() }
-    remote.down={ [weak self] in
-      guard let self,self.link != nil else{return}
+    remote.up={ [weak self,weak remote] in
+      guard let self, let remote, self.link === remote, !self.ready else{return}
+      self.ready=true
+      self.authenticate()
+    }
+    remote.down={ [weak self,weak remote] in
+      guard let self,let remote,self.link === remote else{return}
       self.ready=false
       if self.callback != nil {self.fail("timeout")}
       else {self.close()}
     }
-    remote.error={ [weak self] _ in self?.fail("offline") }
-    remote.input={ [weak self] data in
-      guard let self,self.callback != nil,self.pending == nil else{return}
+    remote.error={ [weak self,weak remote] _ in
+      guard let self,let remote,self.link === remote else{return}
+      self.fail("offline")
+    }
+    remote.input={ [weak self,weak remote] data in
+      guard let self,let remote,self.link === remote,self.callback != nil,self.pending == nil else{return}
       self.buffer.append(data)
       guard self.buffer.count <= 2097153 else {self.fail("timeout");return}
       guard self.buffer.last == 10 else{return}

@@ -17,21 +17,11 @@ final class MacSettings {
     guard buffer.last == 10 else { return }
     let raw = buffer
     buffer = Data()
-    let request: Data
-    guard let packet = try? JSONSerialization.jsonObject(with: raw) as? [String:Any],
-          let method = packet["method"] as? String else {return}
-    let permitted:Bool
-    switch method {
-    case "ui.approvals","ui.decide": permitted=decisions
-    case "ui.mcp.lookup","ui.mcp.url": permitted=mcp
-    case "ui.deposit": permitted=deposits
-    default: permitted=allowed || (reads && method == "ui.read")
-    }
-    if permitted,
-      let safe = try? JSONSerialization.data(withJSONObject: packet) {
-      request = safe
-    } else {
-      link?.send(Data("{\"error\":\"denied\"}\n".utf8))
+    // Ces droits viennent uniquement des commandes locales de Pénélope Voix.
+    let grants=["settings":allowed,"reads":reads,"deposits":deposits,"decisions":decisions,"mcp":mcp]
+    guard let packet = try? JSONSerialization.jsonObject(with:raw) as? [String:Any],
+          let request = try? JSONSerialization.data(withJSONObject:["packet":packet,"grants":grants]) else {
+      link?.send(Data("{\"error\":\"refused\"}\n".utf8))
       return
     }
     busy = true

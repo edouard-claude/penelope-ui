@@ -20,6 +20,10 @@ final class NavigationTests: XCTestCase {
     shot.name="Atelier"
     shot.lifetime = .keepAlways
     add(shot)
+    tap("Widgets")
+    XCTAssertTrue(app.buttons["Créer"].firstMatch.waitForExistence(timeout:5))
+    XCTAssertFalse(app.buttons["Consulter avec Face ID"].exists)
+    tap("Atelier")
     tap("Mémoire")
     XCTAssertTrue(app.buttons["Nouvelle note"].waitForExistence(timeout: 5))
     tap("tab-atelier")
