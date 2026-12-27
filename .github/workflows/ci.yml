@@ -34,10 +34,10 @@ jobs:
           ref: b387036ddec33caddefd8a8c5c44d4b515545437
           path: penelope-relay
           persist-credentials: false
-      - name: Préparer Rust stable
+      - name: Préparer Rust 1.98 comme le cœur
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
-          rustup default stable
+          rustup toolchain install 1.98 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
+          rustup override set 1.98
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
