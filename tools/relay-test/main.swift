@@ -14,8 +14,7 @@ let decoded = detector.features(in: image).compactMap { ($0 as? CIQRCodeFeature)
 precondition(decoded == mac.code)
 let phone = try Pair.scan(decoded!)
 print("QR macOS décodé")
-let h = RemoteLink(mac)
-let p = RemoteLink(phone)
+
 let relay = CommandLine.arguments.contains("--relay")
 var started = false
 var n = 0
@@ -30,6 +29,21 @@ let pin = try proof.verified(nil)
 try proof.sign(other.identity!)
 precondition((try? proof.verified(pin)) == nil)
 precondition(!mac.code.contains(mac.owner!))
+let legacy = ProcessInfo.processInfo.environment["LEGACY_PAIR"] == "1"
+let h = RemoteLink(legacy ? Pair(host: mac.host, secret: mac.secret, owner: mac.owner, phone: pin) : mac)
+let p = RemoteLink(legacy ? Pair(host: phone.host, secret: phone.secret, identity: phone.identity) : phone)
+if legacy { pinned = pin }
+var comparisons = 0
+var comparison = ""
+h.verification = { comparison = $0 }
+p.verification = { code in
+  guard !code.isEmpty else { return }
+  precondition(!legacy && code.count == 6 && comparison == code && pinned == nil)
+  comparisons += 1
+  h.confirmPairing("erroné")
+  precondition(pinned == nil)
+  h.confirmPairing(code)
+}
 h.status = { msg in
   print(msg)
   if !started {
@@ -66,7 +80,7 @@ p.input = { data in
     case "RSTW": precondition(body.starts(with: Data("RIFF".utf8)))
     case "RSTWD": p.send(Data(repeating: 8, count: 640 * 4))
     case "RSTWDS":
-      precondition(pinned == pin)
+      precondition(pinned == pin && comparisons == (legacy ? 0 : 1))
       print("Dialogue, WAV et interruption OK")
       n += 1
       sequence = ""

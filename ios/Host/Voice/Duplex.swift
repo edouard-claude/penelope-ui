@@ -21,6 +21,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   var remote: RemoteLink?
   @Published var paired = Pair.read() != nil
   @Published var qr = ""
+  @Published var verification = ""
   private var waitingForAudio: UUID?
   func revoke() {
     stop()
@@ -62,6 +63,10 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     status = "Connexion…"
     link.status = { [weak self] text in self?.status = text }
     link.error = { [weak self] text in self?.stop(text) }
+    link.verification = { [weak self] code in
+      guard let self, !self.paired else { return }
+      self.verification = code
+    }
     link.trusted = { [weak self] value in
       try value.save()
       self?.paired = true
@@ -78,7 +83,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func limitReconnect() {
     let token = UUID()
     waitingForAudio = token
-    DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + (paired ? 35 : 125)) { [weak self] in
       if self?.waitingForAudio == token { self?.stop("Mac indisponible · micro coupé") }
     }
   }
@@ -342,6 +347,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     remote?.stop()
     remote = nil
     qr = ""
+    verification = ""
     waitingForAudio = nil
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     observers.removeAll()

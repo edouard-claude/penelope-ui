@@ -5,6 +5,13 @@ let host=RemoteLink(pair)
 let phone=RemoteLink(try Pair.scan(pair.code))
 host.trusted={_ in}
 phone.trusted={_ in}
+var comparison = ""
+host.verification = { comparison = $0 }
+phone.verification = { code in
+  guard !code.isEmpty else { return }
+  precondition(code == comparison)
+  host.confirmPairing(code)
+}
 phone.settings=true
 var started=false
 var admin:MacSettings?

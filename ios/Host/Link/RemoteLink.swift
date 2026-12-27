@@ -12,6 +12,11 @@ final class RemoteLink {
   private static let session = URLSession(
     configuration: .ephemeral, delegate: DirectOnly(), delegateQueue: nil)
   private var pair: Pair
+  var decisionPair: Pair { pair }
+  var verification: (String) -> Void = { _ in }
+  private var pending: (candidate: Pair, code: String)?
+  private var awaitingConfirmation = false
+  private var expectedReceipt: Data?
   private var socket: URLSessionWebSocketTask?
   private var challenge: UUID?
   private var call: UUID?
@@ -136,7 +141,7 @@ final class RemoteLink {
     read(ws)
     if !mac {
       DispatchQueue.main.asyncAfter(deadline: .now() + 23) { [weak self, weak ws] in
-        if let self, let ws, self.socket === ws, !self.connected { self.reconnect() }
+        if let self, let ws, self.socket === ws, !self.connected, !self.awaitingConfirmation { self.reconnect() }
       }
     }
   }
@@ -203,34 +208,74 @@ final class RemoteLink {
       if text == "join" {
         let id = UUID()
         challenge = id
-        try signal(Envelope(challenge: id))
+        let phase: Envelope.Phase? = pair.macPublic == nil ? nil : (pair.phone == nil ? .pair : .challenge)
+        try signal(Envelope(challenge: id, phase: phase))
       } else {
-        status("iPhone associé · en attente")
+        status(pair.phone == nil ? "Scanne le QR sur l’iPhone" : "iPhone associé · en attente")
       }
       return
     }
     let msg = try pair.open(text)
     if mac {
-      guard let current = challenge, msg.challenge == current, peer == nil, let call = msg.call,
-        let offer = msg.sdp
-      else { return }
-      let pin = try msg.verified(pair.phone)
+      guard msg.challenge == challenge, peer == nil, let id = msg.call else { return }
       if pair.phone == nil {
+        guard msg.phase == .request, let mac = pair.macIdentity, pending == nil,
+          let signer = msg.signer, msg.sdp == nil else { return }
         var candidate = pair
-        candidate.phone = pin
-        do { try trusted(candidate) }
-        catch { self.error("Échec de la sauvegarde de l’association"); return }
-        pair = candidate
+        candidate.phone = signer
+        candidate.decisionPin = msg.decisionPin
+        // Le Mac contresigne la demande exacte avant l’affichage du code.
+        var comparison = Envelope(challenge: msg.challenge, call: id, phase: .compare, receipt: msg.proof)
+        try comparison.sign(mac)
+        let code = try comparison.comparisonCode()
+        try signal(comparison)
+        call = id
+        pending = (candidate, code)
+        verification(code)
+        return
       }
-      self.call = call
+      guard msg.phase == (pair.macPublic == nil ? nil : .offer),
+        call == nil || call == id, let offer = msg.sdp else { return }
+      if pair.macPublic == nil { _ = try msg.verified(pair.phone) }
+      call = id
       negotiate(offer)
-    } else if challenge == nil, msg.sdp == nil {
-      challenge = msg.challenge
-      call = UUID()
-      negotiate(nil)
-    } else if msg.challenge == challenge, msg.call == call, let answer = msg.sdp {
-      peer?.remote(answer)
+    } else if challenge == nil, msg.sdp == nil, msg.call == nil {
+      let id = UUID()
+      if msg.phase == .pair, let key = pair.identity {
+        var request = Envelope(challenge: msg.challenge, call: id, phase: .request, decisionPin: pair.decisionPin)
+        try request.sign(key)
+        challenge = msg.challenge
+        call = id
+        awaitingConfirmation = true
+        expectedReceipt = request.proof
+        try signal(request)
+      } else if msg.phase == (pair.macPublic == nil ? nil : .challenge) {
+        challenge = msg.challenge
+        call = id
+        negotiate(nil)
+      }
+    } else if msg.challenge == challenge, msg.call == call {
+      if msg.phase == .compare, awaitingConfirmation, let expectedReceipt, msg.receipt == expectedReceipt {
+        self.expectedReceipt = nil
+        verification(try msg.comparisonCode())
+      } else if msg.phase == .accepted, awaitingConfirmation, expectedReceipt == nil {
+        awaitingConfirmation = false
+        verification("")
+        negotiate(nil)
+      } else if msg.phase == (pair.macPublic == nil ? nil : .answer), let answer = msg.sdp {
+        peer?.remote(answer)
+      }
     }
+  }
+  func confirmPairing(_ code: String) {
+    guard active, let pending, code == pending.code, let challenge, let call else { return }
+    self.pending = nil
+    verification("")
+    do { try trusted(pending.candidate) }
+    catch { self.error("Échec de la sauvegarde de l’association"); return }
+    pair = pending.candidate
+    do { try signal(Envelope(challenge: challenge, call: call, phase: .accepted)) }
+    catch { reconnect() }
   }
   private func negotiate(_ offer: String?) {
     guard let user = credentials["user"], let password = credentials["password"],
@@ -246,7 +291,8 @@ final class RemoteLink {
       guard let self, self.call == call else { return }
       do {
         var msg = Envelope(challenge: id, call: call, sdp: sdp)
-        if let identity = self.pair.identity { try msg.sign(identity) }
+        if self.pair.macPublic != nil { msg.phase = self.mac ? .answer : .offer }
+        else if let identity = self.pair.identity { try msg.sign(identity) }
         try self.signal(msg)
       } catch { self.reconnect() }
     }
@@ -276,6 +322,10 @@ final class RemoteLink {
     send(Data([0,0,0,1,86]))
   }
   private func resetPeer() {
+    pending = nil
+    expectedReceipt = nil
+    awaitingConfirmation = false
+    verification("")
     peer?.close()
     peer = nil
     challenge = nil

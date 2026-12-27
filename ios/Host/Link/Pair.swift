@@ -8,6 +8,10 @@ struct Pair: Codable {
   var owner: String?
   var identity: Data?
   var phone: Data?
+  var macPublic: Data?
+  var macIdentity: Data?
+  var decisionPin: Data?
+  var decisionBlob: Data?
   static let account =
     [
       kSecClass as String: kSecClassGenericPassword,
@@ -56,28 +60,53 @@ struct Pair: Codable {
     guard valid(host), token.count == 64, token.allSatisfy({ $0.isHexDigit }) else {
       throw URLError(.badURL)
     }
+    let mac = Curve25519.Signing.PrivateKey()
     return Pair(
-      host: host, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }, owner: token)
+      host: host, secret: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }, owner: token,
+      macPublic: mac.publicKey.rawRepresentation, macIdentity: mac.rawRepresentation)
   }
-  var code: String { "penelope-v1|" + host + "|" + secret.base64EncodedString() }
+  var code: String {
+    guard let macPublic, macIdentity != nil, phone == nil else { return "" }
+    return ["penelope-v2", host, secret.base64EncodedString(), macPublic.base64EncodedString()].joined(separator: "|")
+  }
   static func scan(_ code: String) throws -> Pair {
-    let parts = code.split(separator: "|")
-    guard parts.count == 3, parts[0] == "penelope-v1", valid(String(parts[1])),
-      let key = Data(base64Encoded: String(parts[2])), key.count == 32
+    let parts = code.split(separator: "|", omittingEmptySubsequences: false)
+    guard parts.count == 4, parts[0] == "penelope-v2", valid(String(parts[1])),
+      let key = Data(base64Encoded: String(parts[2])), key.count == 32,
+      let mac = Data(base64Encoded: String(parts[3])), mac.count == 32
     else { throw URLError(.badURL) }
-    return Pair(
+    var pair = Pair(
       host: String(parts[1]), secret: key,
-      identity: Curve25519.Signing.PrivateKey().rawRepresentation)
+      identity: Curve25519.Signing.PrivateKey().rawRepresentation, macPublic: mac)
+    #if os(iOS)
+      if let key = try? DecisionProof.preparePin() {
+        pair.decisionPin = key.pin
+        pair.decisionBlob = key.blob
+      }
+    #endif
+    return pair
   }
   private func key(_ purpose: String) -> SymmetricKey {
     HKDF<SHA256>.deriveKey(
-      inputKeyMaterial: SymmetricKey(data: secret), info: Data(("penelope-v1/" + purpose).utf8),
+      inputKeyMaterial: SymmetricKey(data: secret), info: Data(((macPublic == nil ? "penelope-v1/" : "penelope-v2/") + purpose).utf8),
       outputByteCount: 32)
   }
   var token: String {
     key("broker").withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
   }
   func seal(_ msg: Envelope) throws -> String {
+    var msg = msg
+    if macPublic != nil {
+      guard let signer = owner == nil ? identity : macIdentity, msg.phase != nil else {
+        throw URLError(.userAuthenticationRequired)
+      }
+      if msg.proof == nil {
+        try msg.sign(signer)
+      } else {
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: signer)
+        _ = try msg.verified(key.publicKey.rawRepresentation)
+      }
+    }
     let encoded = try JSONEncoder().encode(msg)
     let box = try AES.GCM.seal(encoded, using: key(owner == nil ? "phone" : "mac"))
     guard let data = box.combined else { throw URLError(.cannotDecodeContentData) }
@@ -89,7 +118,15 @@ struct Pair: Codable {
     }
     let encoded = try AES.GCM.open(
       AES.GCM.SealedBox(combined: data), using: key(owner == nil ? "mac" : "phone"))
-    return try JSONDecoder().decode(Envelope.self, from: encoded)
+    let msg = try JSONDecoder().decode(Envelope.self, from: encoded)
+    if let macPublic {
+      guard msg.phase != nil else { throw URLError(.userAuthenticationRequired) }
+      _ = try msg.verified(owner == nil ? macPublic : phone)
+    } else if msg.phase != nil || (owner != nil && phone == nil) {
+      // Seules les associations v1 déjà épinglées sont autorisées.
+      throw URLError(.userAuthenticationRequired)
+    }
+    return msg
   }
 }
 struct Envelope: Codable {
@@ -98,8 +135,23 @@ struct Envelope: Codable {
   var sdp: String?
   var signer: Data?
   var proof: Data?
+  enum Phase: String, Codable { case pair, request, compare, accepted, challenge, offer, answer }
+  var phase: Phase?
+  var decisionPin: Data?
+  var receipt: Data?
   private var payload: Data {
-    Data((challenge.uuidString + (call?.uuidString ?? "") + (sdp ?? "")).utf8)
+    if let phase {
+      let fields = ["penelope.webrtc.v2", phase.rawValue, challenge.uuidString,
+        call?.uuidString ?? "", decisionPin?.base64EncodedString() ?? "", receipt?.base64EncodedString() ?? "", sdp ?? ""]
+      return Data(fields.joined(separator: "\n").utf8)
+    }
+    return Data((challenge.uuidString + (call?.uuidString ?? "") + (sdp ?? "")).utf8)
+  }
+  func comparisonCode() throws -> String {
+    guard phase == .compare, let proof, receipt != nil else { throw URLError(.userAuthenticationRequired) }
+    let hash = SHA256.hash(data: proof)
+    let value = hash.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+    return String(format: "%06u", value % 1_000_000)
   }
   mutating func sign(_ identity: Data) throws {
     let sk = try Curve25519.Signing.PrivateKey(rawRepresentation: identity)

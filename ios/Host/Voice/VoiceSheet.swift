@@ -9,6 +9,10 @@ struct VoiceSheet: View {
   @State private var confirm: Pair?
   private func accept(_ text: String) {
     scanner = false
+    if text.hasPrefix("penelope-v1|") {
+      voice.status = "Mets à jour le Mac et génère un nouveau QR"
+      return
+    }
     do { confirm = try Pair.scan(text) } catch { voice.status = "Code Mac invalide" }
   }
   @State private var code = ""
@@ -19,6 +23,10 @@ struct VoiceSheet: View {
         Section {
           Label(voice.status, systemImage: voice.listening ? "waveform" : "mic.slash")
           if voice.active {
+            if !voice.verification.isEmpty {
+              Text(voice.verification).font(.largeTitle.monospacedDigit())
+              Text("Confirme sur le Mac uniquement si les six chiffres correspondent.")
+            }
             Button("Arrêter la conversation", role: .destructive) { voice.stop() }
           } else {
             if voice.paired {
@@ -42,7 +50,7 @@ struct VoiceSheet: View {
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .accessibilityIdentifier("voice-code")
               Button("Démarrer le dialogue") {
-                if code.hasPrefix("penelope-v1|") { accept(code) } else { voice.begin(code) }
+                if code.hasPrefix("penelope-") { accept(code) } else { voice.begin(code) }
                 code = ""
               }
               .disabled(code.isEmpty).accessibilityIdentifier("voice-start")

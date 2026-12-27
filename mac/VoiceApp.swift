@@ -27,7 +27,15 @@ struct VoiceApp: App {
         Image(systemName: voice.active ? "waveform" : "mic").font(.system(size: 34))
           .foregroundStyle(.purple)
         Text(voice.status).font(.headline)
-        if !voice.qr.isEmpty, let image = qrImage(voice.qr) {
+        let verification = voice.verification
+        if !verification.isEmpty {
+          Text(verification).font(.largeTitle.monospacedDigit())
+          Text("Compare les six chiffres avec l’iPhone. Si les codes diffèrent, clique sur Arrêter.")
+            .multilineTextAlignment(.center)
+          Button("Les codes correspondent") {
+            voice.remote?.confirmPairing(verification)
+          }.buttonStyle(.borderedProminent)
+        } else if !voice.qr.isEmpty, let image = qrImage(voice.qr) {
           Image(nsImage: image).interpolation(.none).resizable().frame(width: 220, height: 220)
             .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 12))
           Text("Sur ton iPhone, ouvre Chat → Voix et scanne ce code privé dans les deux minutes.")

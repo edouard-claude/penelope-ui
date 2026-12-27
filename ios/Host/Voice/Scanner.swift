@@ -14,7 +14,7 @@ struct Scanner: UIViewControllerRepresentable {
     ) {
       for item in addedItems {
         if case .barcode(let code) = item, let text = code.payloadStringValue,
-          text.hasPrefix("penelope-v1|")
+          text.hasPrefix("penelope-")
         {
           scanner.stopScanning()
           found?(text)
