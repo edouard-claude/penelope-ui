@@ -53,3 +53,15 @@ Sur le Mac, dans **Voix**, coche **Autoriser les consultations** pour lire depui
 | `/restart`, `/upgrade` | Confirmer le redémarrage ou vérifier la version. Les options `install` et `rollback` demandent confirmation et peuvent redémarrer le moteur. |
 | `/secret`, `/secrets` | Utiliser le gestionnaire de secrets. `/secret rm nom` prépare une suppression. Saisir les valeurs dans le formulaire dédié, jamais dans le chat. |
 | `/home` | Le choix du sujet d’accueil reste propre à Telegram. |
+
+## Pièces jointes et outils du chat
+
+Le bouton **+** ouvre la caméra, le sélecteur de photos et vidéos, les fichiers ou les notes. Le sélecteur système ne transmet que la sélection. La caméra demande son autorisation à la première utilisation. Le brouillon conserve une pièce jointe en mémoire, jusqu’à 25 Mo. La croix la retire avant envoi.
+
+Sur le Mac, activer **Autoriser le dépôt de fichiers** dans Pénélope Voix pour l’iPhone associé. Face ID valide chaque nouveau transfert. Le dépôt reste indépendant des réglages et des consultations. Le fichier circule entre les deux applications via WebRTC et le Mac le conserve sous `~/Library/Application Support/PenelopeSync/attachments/<fil>`. La limite est de 512 Mio par fil. Supprimer une conversation ne supprime pas les fichiers déposés. Les transferts incomplets de plus d’une heure sont nettoyés au prochain dépôt du fil.
+
+Le Mac doit être actif à l’envoi. Le journal partagé contient le nom et la référence du fichier, ainsi que la conversation, y compris les réponses susceptibles de citer ses extraits. Le VPS n’a pas le fichier original. Le worker Mac appelle `penelope-inspect`, installé par `tools/macos.sh` ou séparément par `tools/inspect.sh`. Le traitement extrait au plus 18 000 octets de texte, jusqu’à 20 pages PDF avec OCR des quatre premières si nécessaire. Pour une photo, Vision fournit le texte détecté et des indices de classification. Pour une vidéo, l’analyse porte sur quatre images sans la bande sonore.
+
+**MCP** affiche les serveurs que le moteur déclare prêts. Sur iPhone, toucher MCP et valider Face ID pour lire la liste. Sur Mac, elle est aussi actualisée toutes les trente secondes.
+
+Sous les nouvelles réponses, toucher la durée et le total de tokens pour consulter le détail. Les tokens en cache font partie de l’entrée. La durée inclut les outils et exclut l’attente de synchronisation. Seule la durée est affichée si le moteur ne fournit pas les compteurs du tour.

@@ -13,6 +13,9 @@ use std::{
 pub(super) type Reply = Result<Value, &'static str>;
 
 pub(super) fn local(method: &str, params: Value) -> Reply {
+    if method == "ui.deposit" {
+        return super::deposit::run(&params);
+    }
     if method == "ui.command" {
         return super::dispatch::run(params);
     }
@@ -288,6 +291,18 @@ fn subset(value: &mut Value, fields: &[&str]) {
 fn phone_read(p: &Value) -> Reply {
     let name = p["name"].as_str().unwrap_or("");
     let arg = p["input"].as_str().ok_or("refused")?;
+    if name == "mcp.connected" && arg.is_empty() {
+        let data = local("mcp.list", json!({}))?;
+        return Ok(json!(
+            data["servers"]
+                .as_array()
+                .ok_or("refused")?
+                .iter()
+                .filter(|r| r["state"] == "ready")
+                .filter_map(|r| r["name"].as_str())
+                .collect::<Vec<_>>()
+        ));
+    }
     if !crate::actions::limited_read(name, arg) {
         return Err("refused");
     }
@@ -350,6 +365,12 @@ fn phone_read(p: &Value) -> Reply {
     Ok(v)
 }
 fn phone_request(mut packet: Value) -> Value {
+    if packet["method"] == "ui.deposit" {
+        return match super::deposit::run(&packet["params"]) {
+            Ok(v) => json!({"result":v}),
+            Err(_) => json!({"error":"deposit"}),
+        };
+    }
     if packet["method"] == "ui.read" {
         return match phone_read(&packet["params"]) {
             Ok(v) => json!({"result":v}),

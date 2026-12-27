@@ -98,7 +98,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       }
       link.input = { [weak self,weak link] data in
         guard let self,let link else{return}
-        if link.settings { self.admin?.receive(data, allowed:self.adminEnabled, reads:self.readsEnabled) }
+        if link.settings { self.admin?.receive(data, allowed:self.adminEnabled, reads:self.readsEnabled, deposits:self.depositsEnabled) }
         else { self.bridge?.write(data) }
       }
       link.down = { [weak self] in
@@ -130,6 +130,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   private var observers = [NSObjectProtocol]()
   #if os(macOS)
     private var bridge: MacBridge?
+    @Published var depositsEnabled = false
     @Published var readsEnabled = false
     @Published var adminEnabled = false { didSet { if !adminEnabled {remote?.expireLease()} } }
     private var admin: MacSettings?
@@ -344,6 +345,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func stop(_ reason: String = "Micro coupé") {
     generation = UUID()
     #if os(macOS)
+    depositsEnabled = false
     readsEnabled = false
     adminEnabled = false
     admin = nil

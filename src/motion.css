@@ -56,3 +56,16 @@
 #shell .turnStats div{display:flex;gap:2px 12px;flex-wrap:wrap}
 #shell .turnStats small{font:inherit;display:block;margin-top:3px}
 @media(pointer:coarse){#shell .turnStats summary{min-height:44px}#shell .turnStats:not([open]){margin-bottom:-10px}}
+#shell .attachDismiss{position:fixed;inset:0;z-index:12}
+#shell .attachMenu{position:absolute;z-index:13;left:0;bottom:calc(100% + 8px);padding:6px;max-height:48dvh;overflow:auto;width:min(310px,100%);background:var(--bar);border:1px solid var(--line);border-radius:17px;box-shadow:0 12px 40px #0003}
+#shell .composer .attachMenu :is(label,button,.mcpName,strong){position:relative;display:flex;justify-content:flex-start;align-items:center;gap:12px;text-align:left;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;font-size:14px;color:var(--fg);overflow-wrap:anywhere}
+#shell .attachMenu label:hover{background:var(--hover)}
+#shell .attachMenu input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;margin:0}
+#shell .attachMenu label:focus-within{outline:2px solid var(--accent)}
+#shell .attachMenu small{display:block;padding:8px 12px;line-height:1.45}
+#shell .composer .mcpBadge{font-size:12px;gap:5px;white-space:nowrap;color:var(--mut);padding-inline:6px}
+#shell :is(.mcpBadge,.mcpName) i{width:6px;height:6px;border-radius:50%;background:var(--mint);flex:none}
+#shell .attachmentChip{display:flex;align-items:center;gap:8px;font-size:13px;padding-left:10px;border-radius:10px;margin-bottom:6px;background:var(--hover);min-height:36px}
+#shell .attachmentChip span{flex:1}
+#shell .attachmentChip small{flex:none;padding-right:6px}
+@media(max-width:390px){#shell .composer .routeLabel{max-width:29vw}}

@@ -7,7 +7,7 @@ final class MacSettings {
   private var busy = false
   private var blocked = false
   init(_ link: RemoteLink) { self.link = link }
-  func receive(_ data: Data, allowed: Bool, reads: Bool = false) {
+  func receive(_ data: Data, allowed: Bool, reads: Bool = false, deposits: Bool = false) {
     guard !blocked else { return }
     guard !busy, buffer.count + data.count <= 262145 else {
       blocked = true
@@ -18,9 +18,10 @@ final class MacSettings {
     let raw = buffer
     buffer = Data()
     let request: Data
-    if allowed { request = raw }
-    else if reads, let packet = try? JSONSerialization.jsonObject(with: raw) as? [String:Any],
-      packet["method"] as? String == "ui.read",
+    guard let packet = try? JSONSerialization.jsonObject(with: raw) as? [String:Any],
+          let method = packet["method"] as? String else {return}
+    let permitted = method == "ui.deposit" ? deposits : (allowed || (reads && method == "ui.read"))
+    if permitted,
       let safe = try? JSONSerialization.data(withJSONObject: packet) {
       request = safe
     } else {

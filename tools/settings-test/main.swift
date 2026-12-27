@@ -13,9 +13,18 @@ host.status={_ in if !started{started=true;phone.testStart(relay:true)}}
 host.error={print($0);exit(1)}
 phone.error=host.error
 host.up={precondition(host.settings);admin=MacSettings(host)}
-host.input={admin?.receive($0,allowed:(1...3).contains(phase),reads:phase>=4)}
+host.input={admin?.receive($0,allowed:(1...3).contains(phase),reads:(4...9).contains(phase),deposits:phase>=10)}
 func send(_ method:String,_ name:String="",_ input:String=""){
   let packet=try! JSONSerialization.data(withJSONObject:["method":method,"params":["thread":"ui-main","name":name,"input":input]])
+  phone.send(packet+Data([10]))
+}
+let thread="ui-"+UUID().uuidString
+let fileID=UUID().uuidString
+let bytes=Data(repeating:65,count:180015)
+func upload(_ offset:Int) {
+  let chunk=bytes.subdata(in:offset..<min(offset+180000,bytes.count))
+  let params:[String:Any]=["id":fileID,"thread":thread,"ext":"txt","size":bytes.count,"offset":offset,"data":chunk.base64EncodedString()]
+  let packet=try! JSONSerialization.data(withJSONObject:["method":"ui.deposit","params":params])
   phone.send(packet+Data([10]))
 }
 phone.up={send("status")}
@@ -32,12 +41,33 @@ phone.input={data in
   case 4:precondition(response["error"] as? String=="denied");phase=5;send("ui.read","mode","auto")
   case 5:precondition(response["error"] as? String=="refused");phase=6;send("ui.read","status")
   case 6:precondition((response["result"] as? [String:Any])?["version"] != nil);phase=7;send("ui.read","context")
-  default:
+  case 7:
     if let context=response["result"] as? [String:Any] {
       precondition(context["session"] == nil && context["text"] == nil && context["window_known"] != nil)
       print("OK · contexte réel filtré")
     } else { precondition(response["error"] as? String == "noSession") }
-    print("OK · TURN, refus, statut, configuration, lecture seule");exit(0)
+    phase=8;send("ui.read","mcp.connected")
+  case 8:
+    precondition(response["result"] is [String])
+    phase=9;upload(0)
+  case 9:
+    precondition(response["error"] as? String=="denied")
+    phase=10;send("config.get")
+  case 10:
+    precondition(response["error"] as? String=="denied")
+    phase=11;upload(0)
+  case 11:
+    precondition((response["result"] as? [String:Any])?["next"] as? Int == 180000)
+    phase=12;upload(180000)
+  default:
+    precondition((response["result"] as? [String:Any])?["next"] as? Int == bytes.count)
+    let root=FileManager.default.homeDirectoryForCurrentUser.appending(path:"Library/Application Support/PenelopeSync/attachments").appending(path:thread)
+    let file=root.appending(path:fileID+".txt")
+    let stored=try! Data(contentsOf:file)
+    precondition(stored==bytes)
+    try! FileManager.default.removeItem(at:file)
+    try! FileManager.default.removeItem(at:root)
+    print("OK · TURN, refus, statut, consultation MCP, dépôt réel en deux blocs");exit(0)
   }
 }
 host.testStart(relay:true)

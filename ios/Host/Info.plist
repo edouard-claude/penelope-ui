@@ -43,7 +43,7 @@
 		<false/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-    <string>Scanner le QR code affiché sur ton Mac pour associer cet iPhone.</string>
+    <string>Prendre une photo à joindre au chat ou scanner le QR code du Mac.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>Confirmer ton identité avant de piloter les réglages du Mac.</string>
     <key>NSMicrophoneUsageDescription</key>

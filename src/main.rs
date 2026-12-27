@@ -4,6 +4,7 @@ use model::{Page::*, *};
 mod actions;
 mod approvals;
 mod artifacts;
+mod attachments;
 mod catalog;
 mod conversations;
 mod editor;
@@ -90,6 +91,8 @@ struct Rule {
 }
 #[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
 struct State {
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
+    attachment: Option<attachments::Draft>,
     link: live::Link,
     drawer: usize,
     page: Page,
@@ -150,6 +153,7 @@ impl State {
         }];
         let rules = vec![];
         Self {
+            attachment: None,
             drawer: 0,
             page: Chat,
             link: live::Link::default(),

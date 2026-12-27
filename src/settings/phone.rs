@@ -27,6 +27,10 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
         return Ok(out["result"].take());
     }
     Err(match out["error"].as_str() {
+        Some("denied") if method == "ui.deposit" => {
+            "Dans Voix sur le Mac, active « Autoriser le dépôt de fichiers »."
+        }
+        Some("deposit") => "Le Mac a refusé le fichier. Vérifie le format et la taille.",
         Some("pair") => "Associe d’abord ton iPhone dans Chat → Voix.",
         Some("noSession") => {
             "Aucun échange sur le Mac pour ce fil. Envoie un message quand le Mac est actif."

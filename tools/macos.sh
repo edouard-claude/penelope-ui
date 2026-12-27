@@ -3,9 +3,12 @@ set -eu
 cd "$(dirname "$0")/.."
 cargo build --locked
 ./tools/voice.sh
+./tools/inspect.sh
 app="$PWD/target/Penelope.app"
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
+swiftc -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
+codesign --force --sign - "$app/Contents/MacOS/Camera"
 cp assets/Ruban.icns "$app/Contents/Resources/Ruban.icns"
 cp target/debug/penelope-ui "$app/Contents/MacOS/penelope-ui.new"
 mv -f "$app/Contents/MacOS/penelope-ui.new" "$app/Contents/MacOS/penelope-ui"
@@ -20,6 +23,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>Ruban.icns</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>NSCameraUsageDescription</key><string>Prendre une photo à joindre au chat.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

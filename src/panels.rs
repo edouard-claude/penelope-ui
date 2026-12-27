@@ -165,6 +165,7 @@ pub fn Composer() -> Element {
     let i = a.ti;
     rsx! {
         div { class: "wrap composer",
+            attachments::Chip{}
             actions::Suggestions{}
             textarea {
                 aria_label: "Message",
@@ -175,16 +176,13 @@ pub fn Composer() -> Element {
                 onkeydown: move |e| {
                     if e.key() == Key::Enter && !e.modifiers().shift() {
                         e.prevent_default();
-                        s.write().send(false)
+                        attachments::submit(s)
                     }
                 },
             }
             div { class: "row",
-                Btn {
-                    icon: "at-sign",
-                    tip: "Insérer une note",
-                    onclick: move |_| s.write().modal = Some("ref".into()),
-                }
+                attachments::Add{key:"{a.threads[i].session}"}
+                attachments::Connections{key:routes::host(&a)}
                 if cfg!(feature="apple-shell"){
                     button{aria_label:"Conversation vocale",id:"voice",onclick:move |_|{let _=document::eval("window.webkit.messageHandlers.penelope.postMessage('voice')");},Icon{name:"mic"}}
                 }else if cfg!(all(feature="desktop",unix)){
@@ -196,8 +194,7 @@ pub fn Composer() -> Element {
                     icon: "arrow-up",
                     tip: "Envoyer",
                     class: "primary",
-                    onclick: move | _ | s.write()
-                            .send(false),
+                    onclick: move | _ | attachments::submit(s),
                 }
             }
         }
@@ -221,7 +218,7 @@ pub fn ChatView() -> Element {
                     div { class: "avatar", "V" }
                     "Vous"
                 }
-                div { class: "message", "{p.question}" }
+                div { class: "message", {attachments::display(&p.question)} }
             }
             div { class: "turn",
                 div { class: "who",
@@ -263,7 +260,7 @@ pub fn ChatView() -> Element {
                 }
             }
         }        for item in a.link.queue.iter().filter(|t|t["session"]==d.session && t["op"]=="ask"){
-            div{class:"turn",small{"Vous · À envoyer"} div{class:"message",{item["text"].as_str().unwrap_or_default()}}}
+            div{class:"turn",small{"Vous · À envoyer"} div{class:"message",{attachments::display(item["text"].as_str().unwrap_or_default())}}}
         }
 
     }
@@ -838,6 +835,8 @@ pub fn Overlay() -> Element {
                         h2 { "Définition du workflow" }
                         {editor::export_link(&a.flows[a.fi])}
                     } else if mode == "ref" {
+                        h3{"Insérer une note"}
+                        if !a.notes.iter().any(|n|n.enabled){small{"Aucune note active pour le moment."}}
                         for (i, n) in a.notes.iter().enumerate().filter(|(_, n)| n.enabled) {
                             button {
                                 class: "wide",

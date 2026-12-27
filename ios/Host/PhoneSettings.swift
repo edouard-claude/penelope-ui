@@ -11,6 +11,8 @@ final class PhoneSettings {
   private var callback: (([String:Any])->Void)?
   private var generation = UUID()
   private var auth: LAContext?
+  private var transfer: String?
+  private var approvedTransfer: String?
   private var consulting = false
   private var authorizedUntil = Date.distantPast
 
@@ -18,6 +20,7 @@ final class PhoneSettings {
     generation = UUID()
     auth?.invalidate()
     auth = nil
+    approvedTransfer = nil
     authorizedUntil = .distantPast
     let previous = link
     link = nil
@@ -47,7 +50,15 @@ final class PhoneSettings {
       reply(["error":"pair"]);return
     }
     data.append(10)
-    consulting = packet["method"] as? String == "ui.read"
+    transfer = nil
+    if packet["method"] as? String == "ui.deposit" {
+      guard let fields=packet["params"] as? [String:Any], let id=fields["id"] as? String,
+            let thread=fields["thread"] as? String,let size=fields["size"] as? Int,
+            let ext=fields["ext"] as? String else {reply(["error":"deposit"]);return}
+      transfer = [id,thread,String(size),ext].joined(separator:"|")
+      if fields["offset"] as? Int == 0 {approvedTransfer=nil}
+    }
+    consulting = packet["method"] as? String == "ui.read" || transfer != nil
     pending = data
     callback = reply
     generation = UUID()
@@ -68,14 +79,15 @@ final class PhoneSettings {
     let current=generation
     Task { @MainActor in
       guard callback != nil, current == generation,ready else{return}
-      if consulting || Date() >= authorizedUntil {
+      if transfer != nil ? approvedTransfer != transfer : (consulting || Date() >= authorizedUntil) {
         let context=LAContext()
         auth=context
         let accepted = try? await context.evaluatePolicy(consulting ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication,
-          localizedReason:consulting ? "Consulter Pénélope sur le Mac" : "Accéder aux réglages de Pénélope sur le Mac")
+          localizedReason:transfer != nil ? "Joindre ce fichier sur ton Mac" : consulting ? "Consulter Pénélope sur le Mac" : "Accéder aux réglages de Pénélope sur le Mac")
         guard current == generation else{return}
         auth=nil
         guard accepted == true else {fail("auth");return}
+        approvedTransfer=transfer
         if !consulting {authorizedUntil=Date().addingTimeInterval(180)}
       }
       guard current == generation else{return}

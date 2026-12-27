@@ -2,6 +2,8 @@ use super::Icon;
 use dioxus::prelude::*;
 use serde_json::{Value, json};
 #[cfg(all(feature = "desktop", unix))]
+mod deposit;
+#[cfg(all(feature = "desktop", unix))]
 mod dispatch;
 mod forms;
 mod mcp;
