@@ -1,19 +1,7 @@
 use super::*;
 #[cfg(not(feature = "apple-shell"))]
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-fn history(x: &mut State, reverse: bool) {
-    let previous = if reverse { x.redo.pop() } else { x.undo.pop() };
-    if let Some(f) = previous {
-        let old = std::mem::replace(x.flow_mut(), f);
-        if reverse {
-            x.undo.push(old)
-        } else {
-            x.redo.push(old)
-        }
-        x.node = x.flows[x.fi].entry;
-        x.pending = None;
-    }
-}
+use penelope_companion::workspace::history;
 #[component]
 pub fn Canvas() -> Element {
     let mut s = store();
@@ -491,12 +479,7 @@ pub fn Inspector() -> Element {
                                 tip: "Supprimer",
                                 onclick: move |_| {
                                     let mut x = s.write();
-                                    x.snapshot();
-                                    if x.flow_mut().remove(id) {
-                                        x.node = x.flow_mut().entry
-                                    } else {
-                                        x.error = "Impossible de retirer cette étape".into()
-                                    }
+                                    x.delete_node(id);
                                 },
                             }
                         }
@@ -527,8 +510,7 @@ pub fn Inspector() -> Element {
                                 checked: f.entry == id,
                                 onchange: move |_| {
                                     let mut x = s.write();
-                                    x.snapshot();
-                                    x.flow_mut().entry = id;
+                                    x.set_entry(id);
                                 },
                             }
                             "Étape de départ"
@@ -551,8 +533,7 @@ pub fn Inspector() -> Element {
                                 value: "{t}",
                                 onchange: move |e| {
                                     let mut x = s.write();
-                                    x.snapshot();
-                                    x.selected().edges[k] = e.value().parse().unwrap();
+                                    x.change_destination(k,&e.value());
                                 },
                                 for target in &f.nodes {
                                     option {

@@ -99,7 +99,7 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `mcp.prompt` | Commande /p › Préparer un brouillon |
 | `mcp.prompts` | Commande /p › Choisir un serveur |
 | `approval.decide` | Carte d’approbation ou /approvals |
-| `mem.forget` | À vérifier |
+| `mem.forget` | Commande /oublie |
 | `mem.candidates` | Mémoire › Souvenirs proposés |
 | `mem.split` | Mémoire › Proposer de scinder un souvenir |
 | `mem.dream` | Commande /dream |

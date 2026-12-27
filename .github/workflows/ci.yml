@@ -14,9 +14,19 @@ jobs:
     name: Rust · macOS et WebAssembly
     runs-on: macos-latest
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: penelope-ui
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          path: penelope-ui
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: edouard-claude/penelope
+          ref: c2e9f7d88d3907f2ffd6ff2f62b95db0e9fe4198
+          path: penelope
           persist-credentials: false
       - name: Préparer Rust stable
         run: |
@@ -25,6 +35,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo test --locked --no-default-features --features apple-shell
       - run: cargo clippy --locked --target wasm32-unknown-unknown --no-default-features --features apple-shell -- -D warnings
       - run: cargo clippy --locked --target wasm32-unknown-unknown --no-default-features --features web -- -D warnings
       - name: Contrôler les scripts et les métadonnées Apple

@@ -37,7 +37,7 @@ trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf -
 for i in $(seq 1 60);do test -S "$PENELOPE_HOME/state/rpc.sock" && break; sleep 0.25;done
 test -S "$PENELOPE_HOME/state/rpc.sock" || { tail -6 "$PENELOPE_HOME/log";exit 1; }
 
-cargo test --locked disposable_ -- --ignored
+cargo test --locked --manifest-path ../penelope/Cargo.toml -p penelope-companion --features host disposable_ -- --ignored
 if [ -n "${PENELOPE_REAL_ARTIFACT_DIR:-}" ]; then
-  cargo test --locked generated_agent_artifacts -- --ignored
+  cargo test --locked --manifest-path ../penelope/Cargo.toml -p penelope-companion --features host generated_agent_artifacts -- --ignored
 fi

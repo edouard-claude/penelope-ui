@@ -4,12 +4,13 @@ Les changements ciblés sont les plus simples à examiner. Décrire le comportem
 
 ## Vérifier le client partagé
 
-Depuis la racine, avec Rust stable sur macOS et les outils de compilation Apple installés, exécuter les mêmes contrôles Rust que la CI.
+Placer le dépôt du moteur dans `../penelope`. Depuis la racine du client, avec Rust stable sur macOS et les outils de compilation Apple installés, exécuter les mêmes contrôles Rust que la CI.
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo fmt --all --check
 cargo test --locked
+cargo test --locked --no-default-features --features apple-shell
 cargo clippy --locked --all-targets -- -D warnings
 for feature in web apple-shell; do
   cargo clippy --locked --target wasm32-unknown-unknown \
@@ -28,12 +29,12 @@ La variable `PENELOPE_BIN` permet de choisir un autre exécutable. Le script tes
 
 ## Changer le catalogue
 
-Installer les sources compatibles du moteur dans `../penelope`. Après une modification des commandes ou des méthodes RPC, régénérer les fichiers et relire les différences.
+Installer les sources compatibles du moteur dans `../penelope`. Après une modification des commandes ou des méthodes RPC, régénérer l’index RPC et relire les différences.
 
 ```sh
-python3 tools/catalog.py
+(cd ../penelope && cargo test --locked -p penelope-telegram commands::)
 python3 tools/coverage.py
-git diff -- assets/commands.json docs/moteur.md
+git diff -- docs/moteur.md
 ```
 
 ## Vérifier sur Apple

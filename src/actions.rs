@@ -1,182 +1,92 @@
-//! Le catalogue est partagé avec Telegram. Les commandes ne deviennent jamais des messages.
+//! Navigation et présentation des commandes résolues par le cœur.
 use super::*;
-use serde_json::{Value, json};
-type Entry = [String; 5];
-fn entries() -> Vec<Entry> {
-    serde_json::from_str(include_str!("../assets/commands.json")).expect("catalogue de commandes")
-}
-mod intent;
+#[cfg(test)]
+use penelope_companion::actions::ALIASES;
+pub use penelope_companion::actions::Request;
+use penelope_companion::actions::{
+    self as commands, Access, Client, Effect, Intent, Outcome, Parsed, entries, matches_prefix,
+    plan, prefix,
+};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 mod results;
-const ALIASES: &[(&str, &str)] = &[
-    ("contexte", "context"),
-    ("statut", "status"),
-    ("état", "status"),
-    ("etat", "status"),
-    ("titre", "title"),
-    ("aide", "help"),
-    ("modèles", "models"),
-    ("modeles", "models"),
-    ("modèle", "model"),
-    ("modele", "model"),
-    ("consommation", "usage"),
-    ("approbations", "approvals"),
-    ("diagnostic", "doctor"),
-    ("workflows", "wf"),
-    ("rappel", "recall"),
-];
-fn canonical(key: &str) -> &str {
-    ALIASES
-        .iter()
-        .find(|(alias, _)| *alias == key)
-        .map_or(key, |(_, cmd)| cmd)
-}
-fn matches_prefix(name: &str, prefix: &str) -> bool {
-    name.starts_with(prefix)
-        || ALIASES
-            .iter()
-            .any(|(alias, cmd)| *cmd == name && alias.starts_with(prefix))
-}
-use intent::{Intent, plan};
-#[derive(Clone, PartialEq)]
-pub(super) struct Request {
-    pub id: String,
-    thread: String,
-    key: String,
-    input: String,
-}
-#[cfg(all(feature = "desktop", unix))]
-pub(super) fn requires_confirmation(key: &str, arg: &str) -> bool {
-    plan(key, arg) == Intent::Confirm
-}
+
+const CLIENT: Client = if cfg!(feature = "apple-shell") {
+    Client::Phone
+} else if cfg!(feature = "web") {
+    Client::Browser
+} else {
+    Client::Desktop
+};
 fn open_linked(a: &mut State, v: &Value) {
-    let Some(key) = v["thread"].as_str() else {
-        return;
-    };
-    let i = if let Some(i) = a.threads.iter().position(|t| t.session == key) {
-        i
-    } else {
-        let name = a
-            .link
-            .titles
-            .get(key)
-            .cloned()
-            .or_else(|| v["title"].as_str().map(String::from))
-            .unwrap_or_else(|| "Conversation".into());
-        a.link.removed.remove(key);
-        a.link.titles.insert(key.into(), name.clone());
-        a.threads.push(Thread {
-            session: key.into(),
-            name,
-            draft: String::new(),
-            posts: vec![],
-        });
-        a.save_metadata();
-        a.threads.len() - 1
-    };
-    a.thread(i)
+    let n = a.threads.len();
+    if let Some(i) = commands::open_linked(a, v) {
+        if a.threads.len() != n {
+            a.save_metadata();
+        }
+        a.thread(i);
+    }
 }
 pub fn select(a: &mut State, name: &str, arg: &str) {
-    let arg = arg.trim();
     a.drawer = 0;
     a.query = None;
     a.modal = None;
     a.command = None;
     a.error.clear();
-    match plan(name, arg) {
-        Intent::New => {
-            a.fresh();
-            if !arg.is_empty() {
-                select(a, "title", arg)
-            }
-        }
-        Intent::Threads => {
-            let q = arg.to_lowercase();
-            let mut hits = a
-                .threads
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| t.name.to_lowercase() == q || t.session == arg)
-                .map(|(i, _)| i);
-            if !arg.is_empty()
-                && let Some(i) = hits.next()
-                && hits.next().is_none()
-            {
-                a.thread(i)
-            } else {
-                a.query = Some(arg.into())
-            }
-        }
-        Intent::Picker => {
-            a.modal = Some(if arg.is_empty() {
+    let selection = a.select_command(CLIENT, name, arg);
+    if let Some(i) = selection.focus {
+        a.thread(i);
+    }
+    match selection.effect {
+        Effect::None => {}
+        Effect::Threads(query) => a.query = Some(query),
+        Effect::Picker(query) => {
+            a.modal = Some(if query.is_empty() {
                 "router".into()
             } else {
-                format!("router/{arg}")
+                format!("router/{query}")
             })
         }
-        Intent::Page(page) => a.nav(page),
-        Intent::Help => a.query = Some(format!("/{}", arg.trim_start_matches('/'))),
-        Intent::Welcome => a.modal = Some("tool/onboard.next".into()),
-        Intent::Hint(msg) => a.error = msg.into(),
-        Intent::Need(hint) => {
+        Effect::Page(page) => a.nav(page),
+        Effect::Help(query) => a.query = Some(format!("/{query}")),
+        Effect::Welcome => a.modal = Some("tool/onboard.next".into()),
+        Effect::Hint(msg) => a.error = msg.into(),
+        Effect::Need(hint) => {
             a.nav(Chat);
-            a.threads[a.ti].draft = format!("/{name} {arg}");
             a.error = hint.into();
         }
-        Intent::Direct | Intent::Settings(_) => {
+        Effect::Renamed => {
             a.nav(Chat);
-            let thread = a.threads[a.ti].session.clone();
-            if name == "title"
-                && (!controls(a) || cfg!(all(feature = "web", not(feature = "apple-shell"))))
-            {
-                a.rename(&thread, arg);
-                if a.error.is_empty() {
-                    a.error = if a.link.routing {
-                        "Fil renommé · contrôle de la session Mac désactivé"
-                    } else {
-                        "Fil renommé sur cet appareil"
-                    }
-                    .into()
+            a.save_metadata();
+            if a.error.is_empty() {
+                a.error = if a.link.routing {
+                    "Fil renommé · contrôle de la session Mac désactivé"
+                } else {
+                    "Fil renommé sur cet appareil"
                 }
-                return;
+                .into()
             }
-            a.command = Some(Request {
-                id: live::id(),
-                thread,
-                key: name.into(),
-                input: arg.into(),
-            });
         }
-        Intent::Form | Intent::Confirm => a.modal = Some(format!("cmd/{name} {arg}")),
+        Effect::Submit(request) => {
+            a.nav(Chat);
+            a.command = Some(request);
+        }
+        Effect::Form(spec) => a.modal = Some(format!("cmd/{spec}")),
     }
 }
 pub fn intercept(a: &mut State, line: &str) -> bool {
-    let Some(raw) = line.strip_prefix('/') else {
-        return false;
-    };
-    let (key, arg) = raw.split_once(char::is_whitespace).unwrap_or((raw, ""));
-    let normalized = key.to_lowercase();
-    let key = canonical(&normalized);
-    if entries().iter().any(|e| e[0] == key) {
-        select(
-            a,
-            key,
-            if key == "secret"
-                && arg.trim().starts_with("rm ")
-                && arg.split_whitespace().count() == 2
-            {
-                arg.trim()
-            } else if matches!(key, "secret" | "secrets") {
-                ""
-            } else {
-                arg.trim()
-            },
-        );
-    } else {
-        a.query = None;
-        a.command = None;
-        a.error = "Commande inconnue. Corrige le nom ou utilise /help.".into();
-        a.threads[a.ti].draft = line.into();
-        a.drawer = 0;
+    match commands::parse(line) {
+        Parsed::Message => return false,
+        Parsed::Command(key, arg) => select(a, &key, arg),
+        Parsed::Unknown => {
+            a.query = None;
+            a.command = None;
+            a.error = "Commande inconnue. Corrige le nom ou utilise /help.".into();
+            let i = a.ti;
+            a.threads[i].draft = line.into();
+            a.drawer = 0;
+        }
     }
     true
 }
@@ -205,56 +115,8 @@ pub fn Choices(query: String) -> Element {
     }
 }
 
-fn field(key: &str) -> Option<&'static str> {
-    Some(match key {
-        "title" | "fork" => "Titre du fil",
-        "rewind" => "Nombre de tours",
-        "projet" => "Projet ou aucun",
-        "budget" => "Plafond en USD, off ou vide pour consulter",
-        "mode" => "ask, reads, auto ou default",
-        "mission" => "Objectif --check commande, status ou stop",
-        "run" => "Identifiant du workflow suivi de paramètres clé=valeur",
-        "resume" => "Identifiant de l’exécution",
-        "appris" => "Nombre de jours",
-        "accueil" => "profil, outils, style ou limites",
-        "pratique" | "oublie" => "Identifiant de mémoire (UID)",
-        "recall" => "Recherche dans la mémoire",
-        "quiet" => "Plage horaire ou vide pour consulter",
-        "skill" => "Nom de la skill à restaurer",
-        "logs" => "Serveur MCP",
-        "approvals" => "Demandes à valider",
-        "purge" => "Recopie PURGER pour effacer le contenu de la session du Mac",
-        _ => return None,
-    })
-}
 pub fn controls(a: &State) -> bool {
-    !cfg!(feature = "apple-shell")
-        || (a.link.presence["state"] == "mac" && a.link.presence["control"] == true)
-}
-#[cfg(any(feature = "apple-shell", all(feature = "desktop", unix)))]
-pub(super) fn limited_read(name: &str, arg: &str) -> bool {
-    match name {
-        "context" | "status" | "mode" | "quiet" => arg.is_empty(),
-        "budget" => matches!(arg, "" | "session"),
-        "usage" => matches!(
-            arg,
-            "" | "turn"
-                | "turns"
-                | "tours"
-                | "day"
-                | "jours"
-                | "model"
-                | "models"
-                | "modèles"
-                | "modeles"
-                | "session"
-                | "sessions"
-                | "role"
-                | "roles"
-                | "rôles"
-        ),
-        _ => false,
-    }
+    CLIENT.controls(&a.link.presence)
 }
 const OFFLINE: &str = "Contrôle du Mac indisponible. Dans Voix sur le Mac, active l’accès iPhone et autorise les réglages.";
 #[component]
@@ -264,15 +126,14 @@ pub(super) fn ReplyCard(req: Request) -> Element {
     let mut target = use_context::<Signal<Option<(usize, String)>>>();
     let mut result = use_signal(|| None::<Result<Value, &'static str>>);
     let key = req.key.clone();
-    let enabled = controls(&s.peek());
+
+    let access = CLIENT.access(&s.peek().link.presence, &req);
+    let enabled = access != Access::Blocked;
     #[cfg(feature = "apple-shell")]
-    let limited =
-        !enabled && s.peek().link.presence["state"] == "mac" && limited_read(&key, &req.input);
-    #[cfg(not(feature = "apple-shell"))]
-    let limited = false;
+    let limited = access == Access::Read;
     #[cfg(feature = "apple-shell")]
     use_drop(move || {
-        if (enabled || limited) && !*preferences.peek() {
+        if enabled && !*preferences.peek() {
             let _ =
                 document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
         }
@@ -280,7 +141,7 @@ pub(super) fn ReplyCard(req: Request) -> Element {
     use_future(move || {
         let req = req.clone();
         async move {
-            if !enabled && !limited {
+            if !enabled {
                 result.set(Some(Err(OFFLINE)));
                 return;
             }
@@ -296,7 +157,7 @@ pub(super) fn ReplyCard(req: Request) -> Element {
                 s.write().command = None;
                 return;
             }
-            let packet = json!({"name":req.key,"input":req.input,"thread":req.thread});
+            let packet = req.packet();
             #[cfg(feature = "apple-shell")]
             let reply = if limited {
                 settings::rpc::call("ui.read", packet).await
@@ -308,26 +169,27 @@ pub(super) fn ReplyCard(req: Request) -> Element {
             if s.peek().command.as_ref().is_none_or(|r| r.id != req.id) {
                 return;
             }
-            if req.key == "switch"
-                && let Ok(v) = &reply
-            {
-                open_linked(&mut s.write(), v);
-                return;
-            }
-            if req.key == "title"
-                && let Ok(v) = &reply
-                && let Some(title) = v["title"].as_str()
-            {
-                let mut x = s.write();
-                x.rename(&req.thread, title);
-                x.command = None;
-                return;
-            }
-            if req.key == "note" && reply.is_ok() {
-                let mut x = s.write();
-                x.command = None;
-                x.error = "Note enregistrée dans le journal du jour.".into();
-                return;
+
+            if let Ok(v) = &reply {
+                match req.outcome(v) {
+                    Outcome::Open => {
+                        open_linked(&mut s.write(), v);
+                        return;
+                    }
+                    Outcome::Renamed(title) => {
+                        let mut x = s.write();
+                        x.rename(&req.thread, title);
+                        x.command = None;
+                        return;
+                    }
+                    Outcome::SavedNote => {
+                        let mut x = s.write();
+                        x.command = None;
+                        x.error = "Note enregistrée dans le journal du jour.".into();
+                        return;
+                    }
+                    Outcome::Show => {}
+                }
             }
             result.set(Some(reply))
         }
@@ -352,7 +214,7 @@ pub(super) fn ReplyCard(req: Request) -> Element {
 pub fn Action(spec: String) -> Element {
     let mut s = store();
     let (key, arg) = spec.split_once(' ').unwrap_or((&spec, ""));
-    if matches!(key, "mien" | "p" | "retiens" | "forget" | "oublie") {
+    if commands::owner::Kind::parse(key).is_some() {
         return rsx! {crate::owner::Command{key:"{spec}",name:key.to_string(),arg:arg.to_string()}};
     }
     if key == "approvals" {
@@ -409,10 +271,9 @@ pub fn Action(spec: String) -> Element {
             if key=="purge"{input{class:"field",placeholder:"Recopie PURGER",value:"{purge}",oninput:move|e|purge.set(e.value())}}
             div{class:"row actions",
                 button{disabled:busy(),onclick:move |_|s.write().modal=None,"Annuler"}
-                button{class:"primary",disabled:busy()||(key=="purge"&&purge()!="PURGER"),onclick:move |_|{
+                button{class:"primary",disabled:busy()||!commands::proof_valid(key,&purge()),onclick:move |_|{
                     if busy(){return}
-                    busy.set(true);
-                    let packet=json!({"name":command,"input":argument,"thread":session,"confirmed":true,"proof":purge()});
+                    let Some(packet)=commands::confirmed(&command,&argument,&session,&purge()) else{return};busy.set(true);
                     let fork=command=="fork";
                     spawn(async move{
                         let reply=call(packet).await;
@@ -464,7 +325,8 @@ mod tests {
             assert!(matches_prefix(name, alias));
         }
         for line in ["/contexte", "/CONTEXT ", "/Contexte"] {
-            state.threads[state.ti].draft = line.into();
+            let ti = state.ti;
+            state.threads[ti].draft = line.into();
             state.send(false);
             assert_eq!(state.command.as_ref().unwrap().key, "context");
             assert!(state.query.is_none() && state.modal.is_none());
@@ -488,10 +350,6 @@ mod tests {
     }
 }
 
-fn prefix(draft: &str) -> Option<String> {
-    let key = draft.strip_prefix('/')?;
-    (!key.contains(char::is_whitespace)).then(|| key.to_lowercase())
-}
 #[component]
 pub fn Suggestions() -> Element {
     let mut s = store();
@@ -519,17 +377,12 @@ pub fn Suggestions() -> Element {
     }
 }
 #[test]
-fn slash_only_at_start() {
-    assert_eq!(prefix("/"), Some(String::new()));
-    assert_eq!(prefix("/Mo"), Some("mo".into()));
-    assert_eq!(prefix("/model "), None);
-    assert_eq!(prefix("texte /"), None);
-}
-
-#[test]
 fn title_is_bound_to_the_original_thread_and_survives_refresh() {
     let mut a = State::new();
-    a.receive(json!({"seq":1,"routing":1,"turns":[]}), false);
+    a.receive(
+        json!({"seq":1,"routing":1,"presence":{"state":"mac","control":true},"turns":[]}),
+        false,
+    );
     a.threads[0].draft = "/title  Voyage au Japon ".into();
     a.send(false);
     assert!(a.modal.is_none());
@@ -584,4 +437,17 @@ fn slash_read_write_and_missing_arguments() {
     assert!(a.modal.is_none());
     assert!(intercept(&mut a, "/models deepseek"));
     assert_eq!(a.modal.as_deref(), Some("router/deepseek"));
+}
+
+#[cfg(all(test, feature = "apple-shell"))]
+#[test]
+fn title_without_control_does_not_issue_a_mac_command() {
+    let mut a = State::new();
+    a.receive(json!({"seq":1,"routing":1,"turns":[]}), false);
+    a.threads[0].draft = "/title Voyage".into();
+    a.send(false);
+    assert!(a.command.is_none());
+    assert_eq!(a.threads[0].name, "Voyage");
+    assert_eq!(a.link.queue.len(), 1);
+    assert_eq!(a.link.queue[0]["op"], "note");
 }

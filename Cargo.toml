@@ -11,14 +11,15 @@ readme = "README.md"
 [features]
 apple-shell = ["web"]
 default = ["desktop"]
-web = ["dioxus/web", "dep:gloo-timers"]
-desktop = ["dioxus/desktop", "dep:tokio","dep:reqwest"]
+web = ["dioxus/web", "dep:gloo-timers","dep:web-sys"]
+desktop = ["dioxus/desktop", "dep:tokio","penelope-companion/host"]
 
 [dependencies]
+# Dioxus Web utilise Window.location, y compris dans les tests natifs du shell.
+web-sys = { version = "0.3", features = ["Location"], optional = true }
+penelope-companion = { path = "../penelope/crates/penelope-companion" }
 # Analyse CommonMark et rendu HTML filtré commun aux deux clients.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
-# Catalogue public OpenRouter, sans cookies ni identifiants.
-reqwest = {version="0.12",default-features=false,features=["rustls-tls"],optional=true}
 # Identifiants stables des opérations hors connexion.
 uuid = {version="1",features=["v4","js"]}
 # État partagé, réponses typées et persistance iOS.
@@ -37,5 +38,4 @@ debug = 0
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Adaptateurs réservés au navigateur.
-web-sys = { version = "0.3", features = ["Location"] }
 js-sys = "0.3"

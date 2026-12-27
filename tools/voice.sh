@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
-(cd "$core" && cargo build --locked -p penelope-cli -p penelope-sync)
+(cd "$core" && cargo build --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
 helper="$PWD/target/Penelope.app/Contents/Helpers/Voix.app"
 bin="$helper/Contents/MacOS"
 mkdir -p "$bin" "$helper/Contents/Resources"
@@ -13,6 +13,9 @@ else
   rm -f "$relay"
 fi
 cp assets/Ruban.icns "$helper/Contents/Resources/Ruban.icns"
+cp "$core/target/debug/penelope-companion" "$bin/penelope-companion.new"
+mv -f "$bin/penelope-companion.new" "$bin/penelope-companion"
+codesign --force --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-companion"
 cp "$core/target/debug/penelope-sync" "$bin/penelope-sync.new"
 mv -f "$bin/penelope-sync.new" "$bin/penelope-sync"
 cp "$core/target/debug/penelope" "$bin/penelope.new"

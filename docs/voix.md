@@ -4,7 +4,7 @@ Le dialogue agit dans la session courante du daemon. Il peut déclencher de vrai
 
 ## Appairage Wi-Fi et 5G
 
-Installer le service indépendant `penelope-relay` sur un VPS avec une IPv4 publique et un domaine. Les sources du serveur ne sont pas incluses ici. La construction des deux clients récupère la version 159.0.0 du framework WebRTC et vérifie son empreinte.
+Installer le service indépendant [penelope-relay](https://github.com/edouard-claude/penelope-relay) sur un VPS avec une IPv4 publique et un domaine. Les sources du serveur ne sont pas incluses ici. La construction des deux clients récupère la version 159.0.0 du framework WebRTC et vérifie son empreinte.
 
 Sur le Mac, ouvrir **Voix → Accès distant**, saisir le domaine et le jeton d’administration, puis afficher le QR code. Sur l’iPhone, ouvrir **Chat → Voix → Scanner le QR du Mac** et vérifier le domaine. Le premier téléphone associé est le seul accepté. Le trousseau local conserve les clés. **Révoquer l’iPhone** sur le Mac coupe l’accès. **Oublier ce Mac** sur le téléphone efface son association locale.
 

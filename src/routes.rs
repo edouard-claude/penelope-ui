@@ -1,54 +1,18 @@
 use super::*;
-fn engine(state: Option<&str>, status: &str) -> &'static str {
-    match state {
-        Some("mac") => "Mac actif",
-        Some("vps") => "VPS · OpenRouter",
-        Some("catchup") => "Mac en reprise",
-        Some("offline") => "Moteurs hors ligne",
-        _ if status == "À associer" => "À associer",
-        _ if status == "Hors ligne" => "Hors ligne",
-        _ => "Connexion…",
-    }
-}
-pub fn host(s: &State) -> &'static str {
-    engine(s.link.presence["state"].as_str(), &s.link.status)
-}
-
-#[test]
-fn engine_follows_presence_only() {
-    for (state, expected) in [
-        ("mac", "Mac actif"),
-        ("vps", "VPS · OpenRouter"),
-        ("catchup", "Mac en reprise"),
-        ("mac", "Mac actif"),
-        ("offline", "Moteurs hors ligne"),
-    ] {
-        assert_eq!(engine(Some(state), "À jour"), expected);
-    }
-    assert_eq!(engine(None, "À associer"), "À associer");
-    assert_eq!(engine(None, "Hors ligne"), "Hors ligne");
-    assert_eq!(engine(None, ""), "Connexion…");
-}
+pub use penelope_companion::live::host;
 #[component]
 pub fn Picker(initial: String) -> Element {
     let mut s = store();
     let mut query = use_signal(|| initial);
     let catalog::Source { state, mut request } = use_context::<catalog::Source>();
     let data = state.read();
-    let status = data.status();
-    let q = query().to_lowercase();
+    let status = data.status(catalog::now());
+
     let a = s.read();
     let session = a.threads[a.ti].session.clone();
     let selected = a.link.models.get(&session);
-    let ready = a.link.routing && !a.link.presence.is_null();
-    let options = data
-        .rows
-        .iter()
-        .filter(|e| {
-            q.split_whitespace()
-                .all(|w| e[0].to_lowercase().contains(w) || e[1].to_lowercase().contains(w))
-        })
-        .collect::<Vec<_>>();
+    let ready = a.link.fallback_ready();
+    let options = data.search(&query());
     rsx! {
         div{class:"row", Icon{name:"monitor"} strong{{host(&a)}} span{class:"grow"}small{"Sync · {a.link.status}"}}
         p{class:"sub",match a.link.presence["state"].as_str(){
@@ -63,7 +27,7 @@ pub fn Picker(initial: String) -> Element {
             s.write().fallback(None);
         },Icon{name:"rotate-ccw"}span{class:"grow",strong{"Par défaut"}small{"Suivre la configuration du serveur"}} if selected.is_none(){Icon{name:"check"}}}
         if selected.is_some_and(|id| !data.rows.is_empty() && !data.rows.iter().any(|r| &r[0]==id)){p{class:"purple","Modèle absent du catalogue. Choisis un autre secours."}}
-        div{class:"row",strong{"OpenRouter · {options.len()}"}span{class:"grow"}small{"{status}"}button{aria_label:"Actualiser les modèles et les tarifs",disabled:data.busy,onclick:move |_|request+=1,Icon{name:"rotate-ccw"}}}
+        div{class:"row",strong{"OpenRouter · {options.len()}"}span{class:"grow"}small{"{status}"}button{aria_label:"Actualiser les modèles et les tarifs",disabled:data.busy(),onclick:move |_|request+=1,Icon{name:"rotate-ccw"}}}
         p{class:"sub","Ce choix ne change pas la priorité du Mac. Tarifs indicatifs en $ par million de tokens."}
         if !ready{p{class:"purple","Sélection disponible dès que la sync compatible est connectée."}}
         input{class:"field",aria_label:"Rechercher un modèle",placeholder:"Rechercher un modèle ou un fournisseur",value:"{query}",oninput:move |e|query.set(e.value())}

@@ -65,19 +65,9 @@ pub(super) fn use_apple(mut state: Store) {
         while let Ok(value) = channel.recv::<String>().await {
             if !*ready.peek() {
                 if let Ok(mut restored) = serde_json::from_str::<State>(&value) {
-                    restored.runs.retain(|r| !r.id.is_empty());
-                    if restored.ri >= restored.runs.len() {
-                        restored.ri = 0;
-                        if restored.page == Live {
-                            restored.page = Missions
-                        }
+                    if restored.restore() && restored.page == Live {
+                        restored.page = Missions
                     }
-                    for t in &mut restored.threads {
-                        t.posts.retain(|p| {
-                            p.via != "Exemple" && !(p.via == "Atelier local" && p.flow.is_some())
-                        });
-                    }
-                    restored.cleanup_empty();
                     restored.drawer = 0;
                     restored.query = None;
                     restored.pending = None;
@@ -134,16 +124,7 @@ pub(super) fn use_apple(mut state: Store) {
             Memory => "memory",
             Rules => "rules",
         };
-        let runs = a
-            .runs
-            .iter()
-            .enumerate()
-            .map(|(id, r)| {
-                serde_json::json!({
-                    "id":id,"status":r.state,"count":r.history.len(),"total":r.flow.nodes.len()-1
-                })
-            })
-            .collect::<Vec<_>>();
+        let runs = a.activities();
         let Ok(snapshot) = serde_json::to_string(&*a) else {
             return;
         };

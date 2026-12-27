@@ -71,8 +71,12 @@
 @media(max-width:390px){#shell .composer .routeLabel{max-width:29vw}}
 #shell .composer .mcpBadge{position:relative;justify-content:center;min-width:40px}
 #shell .composer .mcpBadge i{position:absolute;top:6px;right:5px}
-#shell .mcpHead{display:flex;align-items:center}
-#shell .composer .mcpHead button{width:44px;flex:none;justify-content:center}
+/* La largeur générique des lignes du menu reste confinée à chaque colonne. */
+#shell .mcpHead{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:4px}
+#shell .composer .attachMenu .mcpHead strong{min-width:0;white-space:normal;overflow-wrap:normal;line-height:1.35}
+#shell .composer .attachMenu .mcpHead button{height:44px;padding:0;justify-content:center}
+#shell .composer .attachMenu .mcpName{display:grid;grid-template-columns:6px minmax(0,1fr);white-space:normal;line-height:1.4}
+#shell .attachMenu :is(.mcpName span,small){min-width:0;overflow-wrap:anywhere}
 #shell .mcpReport{display:grid;gap:5px;padding:12px;background:var(--hover);border-radius:12px;overflow-wrap:anywhere}
 .turnActivity{display:inline-flex;align-items:baseline;gap:5px;color:var(--mut);font-size:.94em}
 .turnActivity i{display:inline-block;background:currentColor;width:3px;height:3px;border-radius:50%;margin-right:3px}

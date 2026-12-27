@@ -1,10 +1,9 @@
 """Compare les méthodes RPC du moteur aux points d'entrée du client."""
-import json
 import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-src = root / 'src'
+src = root.parent / 'penelope/crates/penelope-companion/src'
 api = (root.parent / 'penelope/crates/penelope-kernel/src/api.rs').read_text()
 methods = re.findall(r'pub const \w+: &str = "([^"]+)"', api.split('pub mod method {')[1].split('\n}')[0])
 registry = (src/'tools.rs').read_text()
@@ -12,11 +11,14 @@ groups = {}
 for group, entries in re.findall(r'"([^"]+)"\s*=>\s*\[(.*?)\],', registry.split('tools! {')[1].split('\n}')[0], re.S):
     for title, method in re.findall(r'\(\s*"([^"]+)",\s*"([^"]+)"', entries):
         groups[method] = f'{group} › {title}'
-local = set(re.findall(r'"([\w.]+)"', registry.split('pub fn desktop_only')[1].split('pub fn visible')[0]))
-settings = '\n'.join(p.read_text() for p in [src/'settings.rs',src/'settings/forms.rs',src/'settings/mcp.rs',src/'settings/models.rs'])
+local = set(re.findall(r'"([\w.]+)"', registry.split('pub fn desktop_only')[1].split('pub fn prepare')[0]))
+settings = '\n'.join(p.read_text() for p in [src/'settings/mod.rs',src/'settings/forms.rs',src/'settings/mcp.rs',src/'settings/models.rs'])
 dispatch = (src/'settings/dispatch.rs').read_text()
-commands = {r[0] for r in json.loads((root/'assets/commands.json').read_text())}
+commands = set(re.findall(r'\bc\(\s*"([^"]+)"', (src.parent.parent/'penelope-commands/src/lib.rs').read_text()))
 special = {
+    'session.fork':'Commande /fork',
+    'mem.forget':'Commande /oublie',
+    'restart':'Commande /restart',
     'chat.send':'Chat via la sync et le CLI du Mac',
     'chat.stream':'Flux du CLI. Le chat partagé affiche les états puis la réponse.',
     'session.new':'Création différée par la sync au premier envoi',

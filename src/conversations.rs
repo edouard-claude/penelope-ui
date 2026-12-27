@@ -3,118 +3,21 @@ use super::*;
 
 impl State {
     pub(super) fn rename(&mut self, session: &str, title: &str) {
-        let Some(t) = self.threads.iter_mut().find(|t| t.session == session) else {
-            return;
-        };
-        let title = title.trim();
-        if title.is_empty() || title.chars().count() > 60 || title.chars().any(char::is_control) {
-            self.error = "Choisis un titre sur une ligne, de 1 à 60 caractères.".into();
-            return;
+        if self.workspace.rename(session, title) {
+            self.save_metadata()
         }
-        t.name = title.into();
-        self.link.titles.insert(session.into(), title.into());
-        self.save_metadata();
-        if self.link.routing {
-            // Métadonnée du compagnon, jamais une consigne de chat ni un ordre au Mac.
-            self.link.queue.push(serde_json::json!({"op":"note","id":live::id(),"session":"ui-titles-v1","name":session,"value":title}));
-            self.link.status = "Envoi…".into();
-        }
-    }
-    fn idle(&self, i: usize) -> bool {
-        let d = &self.threads[i];
-        d.posts.is_empty()
-            && d.draft.trim().is_empty()
-            && ["Nouveau fil", "Conversation", ""].contains(&d.name.as_str())
-            && !self.link.models.contains_key(&d.session)
-            && !self
-                .link
-                .notes
-                .iter()
-                .chain(&self.link.queue)
-                .any(|e| e["session"] == d.session)
     }
     pub(super) fn fresh(&mut self) {
-        if let Some(i) = std::iter::once(self.ti)
-            .chain((0..self.threads.len()).rev())
-            .find(|&i| self.idle(i))
-        {
-            self.thread(i);
-            return;
-        }
-        self.threads.push(Thread {
-            session: live::id(),
-            name: "Nouveau fil".into(),
-            draft: String::new(),
-            posts: vec![],
-        });
-        self.thread(self.threads.len() - 1)
-    }
-    fn pending_send(&self, i: usize) -> bool {
-        self.link
-            .queue
-            .iter()
-            .any(|v| v["session"] == self.threads[i].session)
+        let i = self.workspace.fresh();
+        self.thread(i)
     }
     fn remove_thread(&mut self, i: usize) {
-        if i >= self.threads.len() || self.pending_send(i) {
-            return;
-        }
-        let d = self.threads.remove(i);
-        self.link.titles.remove(&d.session);
-        if !d.posts.is_empty() || d.session == "ui-main" {
-            self.link.removed.insert(d.session);
-        }
-        self.save_metadata();
-        let remap = |j: usize| {
-            if j == i {
-                None
-            } else {
-                Some(j - usize::from(j > i))
-            }
-        };
-        self.tabs = self.tabs.iter().copied().filter_map(remap).collect();
-        for f in self
-            .flows
-            .iter_mut()
-            .chain(&mut self.undo)
-            .chain(&mut self.redo)
-            .chain(self.runs.iter_mut().map(|r| &mut r.flow))
-        {
-            f.thread = f.thread.and_then(remap);
-        }
-        self.modal = None;
-        if self.threads.is_empty() {
-            self.threads.push(Thread {
-                session: live::id(),
-                name: "Nouveau fil".into(),
-                draft: String::new(),
-                posts: vec![],
-            });
-        }
-        self.ti = remap(self.ti).unwrap_or_else(|| self.threads.len() - 1);
-        if !self.tabs.contains(&self.ti) {
-            self.tabs.push(self.ti)
-        }
-    }
-    #[cfg(feature = "apple-shell")]
-    pub(super) fn cleanup_empty(&mut self) {
-        let mut keep = if self.idle(self.ti) {
-            Some(self.ti)
-        } else {
-            None
-        };
-        for i in (0..self.threads.len()).rev() {
-            if self.idle(i) {
-                if keep.is_none() {
-                    keep = Some(i)
-                } else if keep != Some(i) && self.threads[i].session != "ui-main" {
-                    self.remove_thread(i)
-                }
-            }
+        if self.workspace.remove_thread(i) {
+            self.modal = None;
+            self.save_metadata()
         }
     }
 }
-
 #[component]
 pub(super) fn ThreadMenu(session: String) -> Element {
     let mut s = store();

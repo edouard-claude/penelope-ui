@@ -2,46 +2,8 @@
 use super::*;
 use serde_json::{Value, json};
 
-pub(super) fn valid(id: &str) -> bool {
-    id.strip_prefix("a_").is_some_and(|s| {
-        s.len() == 26
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
-    })
-}
-pub(super) fn hint<'a>(answer: &'a str, via: &str) -> Option<(&'a str, &'a str)> {
-    if via != "Mac" {
-        return None;
-    }
-    let (prefix, body) = answer.rsplit_once("⚠️  approbation requise : ")?;
-    let (_, tail) = body.rsplit_once("\n→ penelope approve ")?;
-    let (id, other) = tail.trim_end().split_once("   ou   penelope deny ")?;
-    (id == other && valid(id)).then_some((prefix, id))
-}
-
-// Avant Face ID, ne montrer que le motif déjà présent dans le fil.
-pub(super) fn preview(answer: &str) -> String {
-    let Some((_, body)) = answer.rsplit_once("⚠️  approbation requise : ") else {
-        return String::new();
-    };
-    let Some((header, tail)) = body.split_once('\n') else {
-        return String::new();
-    };
-    let what = header
-        .split_once(" (risque ")
-        .map(|v| v.0)
-        .unwrap_or_default();
-    let Ok(v) = serde_json::from_str::<Value>(tail.split("\n→").next().unwrap_or("")) else {
-        return what.to_owned();
-    };
-    v["pourquoi"]
-        .as_str()
-        .unwrap_or(what)
-        .chars()
-        .take(240)
-        .collect()
-}
-
+pub use cards::{hint, preview};
+use penelope_companion::approvals as cards;
 fn scope(v: &Value) -> String {
     match v {
         Value::Object(m) if m.len() == 1 && m.contains_key("$origin") => scope(&m["$origin"]),
@@ -69,25 +31,10 @@ fn scope(v: &Value) -> String {
     }
 }
 
-#[cfg(any(test, feature = "apple-shell"))]
-fn unavailable(route: Option<&str>) -> Option<&'static str> {
-    match route {
-        Some("mac") => None,
-        Some("catchup") => Some("Synchronisation du Mac en cours. La demande reste en attente."),
-        Some("vps") => Some("VPS actif · la décision nécessite le retour du Mac."),
-        Some("offline") => Some("Mac hors ligne. La demande reste en attente."),
-        _ => Some("Vérification de la connexion au Mac…"),
-    }
-}
-
 async fn request_card(packet: Value) -> Result<Value, &'static str> {
     #[cfg(feature = "apple-shell")]
     {
-        let method = if packet["name"] == "approval_decide" {
-            "ui.decide"
-        } else {
-            "ui.approvals"
-        };
+        let method = cards::phone_method(&packet);
         let result = settings::rpc::call(method, packet).await;
         let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
         result
@@ -103,13 +50,13 @@ pub(super) fn Inbox(
     #[props(default)] preview: String,
 ) -> Element {
     #[cfg(feature = "apple-shell")]
-    let blocked = unavailable(store().read().link.presence["state"].as_str());
+    let blocked = cards::unavailable(store().read().link.presence["state"].as_str());
     #[cfg(not(feature = "apple-shell"))]
     let blocked = None::<&str>;
     let mut busy = use_signal(|| false);
     let mut data = use_signal(|| None::<Result<Value, &'static str>>);
     let mut version = use_signal(|| 0u32);
-    let request = json!({"name":"approvals","thread":thread,"id":id,"scope":"paired"});
+    let request = cards::inbox(&thread, &id);
     // Un montage, même dans un volet replié, ne doit jamais déclencher Face ID.
     let initial = cfg!(feature = "desktop");
     let mut load = move |_| {
@@ -230,7 +177,7 @@ fn Card(card: Value, thread: String) -> Element {
         rest["pourquoi"] = Value::Null
     }
     let text = label(&card, &selected);
-    let params = json!({"name":"approval_decide","id":card["id"],"thread":thread,"action":selected,"reason":reason(),"confirmed":true});
+    let params = cards::decision(&card, &thread, &selected, &reason());
     let daily = info["scope"] == "jour" && selected.starts_with("plus");
     rsx! {
         div{class:"approvalBody",role:"group",aria_label:"Décision d’approbation",
@@ -273,8 +220,7 @@ fn Card(card: Value, thread: String) -> Element {
                 div{class:"approvalButtons",
                     button{class:"primary",disabled:busy(),onclick:move |_|{
                         if busy(){return}
-                        busy.set(true);
-                        let request=params.clone();
+                        let Some(request)=params.clone() else {outcome.set("Demande invalide. Actualise avant de réessayer.".into());return};busy.set(true);
                         spawn(async move{
                             let result=request_card(request).await;
                             outcome.set(match result{
@@ -295,28 +241,9 @@ fn Card(card: Value, thread: String) -> Element {
 }
 
 #[test]
-fn cli_is_only_a_hint() {
-    let id = "a_01234567890123456789012345";
-    let line = format!(
-        "⚠️  approbation requise : http_fetch (risque external)\n{{}}\n→ penelope approve {id}   ou   penelope deny {id}"
-    );
-    assert_eq!(hint(&line, "Mac"), Some(("", id)));
-    assert!(hint(&line, "VPS").is_none());
-    assert!(hint(&(line + "x"), "Mac").is_none());
-}
-
-#[test]
 fn scope_shows_the_site_without_internal_operators() {
     assert_eq!(
         scope(&json!([{"url":{"$origin":"https://example.org"}}])),
         "Site · https://example.org"
     );
-}
-
-#[test]
-fn online_approvals_are_independent_from_administration() {
-    assert!(unavailable(Some("mac")).is_none());
-    for state in [Some("catchup"), Some("offline"), Some("vps"), None] {
-        assert!(unavailable(state).is_some())
-    }
 }

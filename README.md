@@ -49,6 +49,7 @@ Le Mac est prioritaire. Si le secours est configuré, le VPS peut reprendre le c
 Sur macOS avec Rust stable et les outils de compilation de Xcode, ces commandes ouvrent l’interface seule.
 
 ```sh
+git clone https://github.com/edouard-claude/penelope.git
 git clone https://github.com/edouard-claude/penelope-ui.git
 cd penelope-ui
 cargo run --locked
@@ -61,14 +62,14 @@ Pour explorer l’éditeur sans moteur, ouvre **Atelier → Workflows** et cliqu
 | Réglages et exécution locale | Daemon Pénélope compatible et socket RPC du compte macOS |
 | Chat partagé | Service `penelope-sync` et passerelle du journal |
 | Voix locale | CLI Pénélope avec `voice --stdio`, transcription et synthèse configurées |
-| iPhone à distance | Relais WebRTC, passerelle HTTPS, appairage et Mac autorisé |
+| iPhone à distance | [Relais WebRTC](https://github.com/edouard-claude/penelope-relay), passerelle HTTPS, appairage et Mac autorisé |
 
 Le dépôt contient les clients. Les services de synchronisation et de relais sont séparés. Certaines méthodes récentes du compagnon nécessitent une version du moteur plus récente que la version publique. Les notifications push et les activités en direct liées aux exécutions réelles restent à raccorder.
 
 <details>
 <summary>Construire l’application macOS avec la voix</summary>
 
-Depuis la racine de ce dépôt, placer le [moteur](https://github.com/edouard-claude/penelope) dans `../penelope` ou définir `PENELOPE_SOURCE`. Le script télécharge le framework WebRTC et vérifie son empreinte.
+Depuis la racine de ce dépôt, placer le [moteur](https://github.com/edouard-claude/penelope) dans `../penelope` pour que Cargo trouve la bibliothèque partagée. Le script télécharge le framework WebRTC et vérifie son empreinte.
 
 ```sh
 ./tools/macos.sh

@@ -31,7 +31,7 @@ pub(super) fn Map(data: Value) -> Element {
     let points = rows(&data)
         .iter()
         .filter_map(|p| Some((position(p)?, p)))
-        .take(40)
+        .take(MAX_ITEMS)
         .collect::<Vec<_>>();
     let coords = points.iter().map(|(c, _)| *c).collect::<Vec<_>>();
     let (x, y, z) = bounds(&coords);
@@ -98,6 +98,7 @@ pub(super) fn Map(data: Value) -> Element {
 }
 #[test]
 fn points_fit() {
+    use serde_json::json;
     let a = position(&json!({"lat":18.789,"lon":98.97})).unwrap();
     let b = position(&json!({"lat":18.797,"lon":98.98})).unwrap();
     let (x, y, z) = bounds(&[a, b]);

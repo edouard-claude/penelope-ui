@@ -1,38 +1,31 @@
 use super::Icon;
 use dioxus::prelude::*;
-use serde_json::{Value, json};
-#[cfg(all(feature = "desktop", unix))]
-mod deposit;
-#[cfg(all(feature = "desktop", unix))]
-mod dispatch;
+use serde_json::Value;
 mod forms;
 mod mcp;
 #[cfg(feature = "apple-shell")]
 pub(crate) use mcp::QuickMcp;
 mod models;
 #[cfg(all(feature = "desktop", unix))]
-mod probe;
-#[cfg(all(feature = "desktop", unix))]
-pub(crate) mod rpc;
-#[cfg(all(feature = "desktop", unix))]
-mod workflow;
-#[cfg(all(feature = "desktop", unix))]
-pub(crate) use rpc::serve_phone;
+pub(crate) use penelope_companion::settings::rpc;
 #[cfg(feature = "apple-shell")]
 #[path = "settings/phone.rs"]
 pub(crate) mod rpc;
 use forms::*;
+use penelope_companion::settings::{
+    Action, Outcome, Packet, Shortcut, execute, rows, shortcut, string,
+};
 
-const SECTIONS: &[(&str, &str, &str)] = &[
-    ("Serveurs MCP", "plug", "mcp.list"),
-    ("Secrets", "database", "secret.list"),
-    ("Configuration", "sliders-horizontal", "config.get"),
-    ("Modèles", "sparkles", "model.list"),
-    ("Skills", "layers", "skill.list"),
-    ("Hooks", "zap", "hooks.list"),
-    ("Vault de notes", "brain", "vault.check"),
-    ("Consommation", "chart-line", "usage"),
-    ("Moteur", "activity", "status"),
+const SECTIONS: &[(&str, &str)] = &[
+    ("Serveurs MCP", "plug"),
+    ("Secrets", "database"),
+    ("Configuration", "sliders-horizontal"),
+    ("Modèles", "sparkles"),
+    ("Skills", "layers"),
+    ("Hooks", "zap"),
+    ("Vault de notes", "brain"),
+    ("Consommation", "chart-line"),
+    ("Moteur", "activity"),
 ];
 #[derive(Default)]
 struct View {
@@ -46,7 +39,7 @@ struct View {
     edit: String,
     detail: Value,
     query: String,
-    confirm: Option<(&'static str, String, String)>,
+    confirm: Option<(Action, String, &'static str)>,
 }
 type Ui = Signal<View>;
 fn msg(mut ui: Ui, text: &str, error: bool) {
@@ -54,15 +47,18 @@ fn msg(mut ui: Ui, text: &str, error: bool) {
     v.message = text.into();
     v.error = error;
 }
-fn ask(mut ui: Ui, method: &'static str, name: &str, label: &str) {
-    ui.write().confirm = Some((method, name.into(), label.into()));
+fn apply(mut ui: Ui, action: Action, name: &str) {
+    if let Some(label) = action.confirmation() {
+        ui.write().confirm = Some((action, name.into(), label));
+    } else {
+        invoke(ui, Some(action.packet(name)))
+    }
 }
-fn invoke(mut ui: Ui, method: &'static str, params: Value) {
+fn invoke(mut ui: Ui, request: Option<Packet>) {
     if ui.peek().busy {
         return;
     }
     let tab = ui.peek().tab;
-    let read = SECTIONS[tab].2;
     {
         let mut v = ui.write();
         v.busy = true;
@@ -70,82 +66,50 @@ fn invoke(mut ui: Ui, method: &'static str, params: Value) {
         v.message.clear();
     }
     spawn(async move {
-        let action = if method.is_empty() { read } else { method };
-        let result = rpc::call(action, params).await;
-        let mut did_write = false;
-        match result {
-            Err(e) => msg(ui, e, true),
-            Ok(value) if action == read => {
-                ui.write().data = value;
-                if tab == 1
-                    && let Ok(info) = rpc::call("secret.backend", json!({})).await
-                {
-                    ui.write().backend = string(&info["backend"]);
-                }
-            }
-            Ok(value) if action == "mcp.show" => {
-                let mut v = ui.write();
-                v.edit = string(&value["config"]["name"]);
-                v.detail = value;
-            }
-            Ok(value) if action == "mcp.test" => {
-                if value["ok"] == true {
-                    msg(
-                        ui,
-                        &format!(
-                            "Connexion réussie · {} outils · {}",
-                            value["tools"],
-                            value["ms"]
-                                .as_u64()
-                                .map(crate::metrics::duration)
-                                .unwrap_or_else(|| "…".into())
-                        ),
-                        false,
-                    )
-                } else if value["auth_required"] == true {
-                    msg(ui, "Autorisation requise", true)
-                } else {
-                    msg(
-                        ui,
-                        "Échec du test MCP. Vérifie le transport et les accès.",
-                        true,
-                    )
-                }
-            }
-            Ok(value) if action == "mcp.auth" && value["url"].is_string() => {
-                ui.write().edit = string(&value["server"]);
-                ui.write().detail = value;
-            }
-            Ok(value) => {
-                did_write = true;
-                let mut v = ui.write();
-                v.error = value["warnings"].as_array().is_some_and(|x| !x.is_empty());
-                v.message = if v.error {
-                    "Enregistré avec avertissements. Vérifie la configuration."
-                } else {
-                    "Modification appliquée"
-                }
-                .into();
-            }
-        }
-        if did_write {
-            match rpc::call(read, json!({})).await {
-                Ok(data) => ui.write().data = data,
-                Err(_) => {
-                    ui.write().data = Value::Null;
-                    msg(ui, "Modification envoyée. Actualisation impossible.", true)
-                }
-            }
-        }
-        if tab == 3 && !ui.peek().data.is_null() && (did_write || action == read) {
-            let mut data = ui.peek().data.clone();
-            models::enrich(&mut data).await;
-            ui.write().data = data;
-        }
+        let result = execute(rpc::call, tab, request).await;
         let mut v = ui.write();
-        if did_write {
-            v.edit.clear();
-            v.detail = Value::Null;
+        match result {
+            Err(error) => {
+                v.message = error.into();
+                v.error = true;
+            }
+            Ok(Outcome::Edit(key, detail)) => {
+                v.edit = key;
+                v.detail = detail;
+            }
+            Ok(Outcome::Tested { tools, millis }) => {
+                v.error = false;
+                v.message = format!(
+                    "Connexion réussie · {} outils · {}",
+                    tools,
+                    millis
+                        .map(crate::metrics::duration)
+                        .unwrap_or_else(|| "…".into())
+                );
+            }
+            Ok(Outcome::Data {
+                data,
+                backend,
+                warnings,
+            }) => {
+                if let Some(backend) = backend {
+                    v.backend = backend;
+                }
+                if let Some(warn) = warnings {
+                    v.edit.clear();
+                    v.detail = Value::Null;
+                    v.error = warn || data.is_null();
+                    v.message = if data.is_null() {
+                        "Modification envoyée. Actualisation impossible."
+                    } else if warn {
+                        "Enregistré avec avertissements. Vérifie la configuration."
+                    } else {
+                        "Modification appliquée"
+                    }
+                    .into();
+                }
+                v.data = data;
+            }
         }
         v.busy = false;
     });
@@ -159,15 +123,8 @@ fn switch(mut ui: Ui, tab: usize) {
         selected: true,
         ..Default::default()
     });
-    invoke(ui, "", json!({}));
+    invoke(ui, None);
 }
-fn string(v: &Value) -> String {
-    v.as_str().unwrap_or_default().into()
-}
-fn rows(v: &Value) -> &[Value] {
-    v.as_array().map(Vec::as_slice).unwrap_or_default()
-}
-
 #[allow(non_snake_case)]
 pub fn Panel() -> Element {
     let mut open = use_context::<Signal<bool>>();
@@ -195,22 +152,10 @@ pub fn Panel() -> Element {
         if ui.peek().tab != i || ui.peek().data.is_null() {
             return;
         }
-        let parts = args.split_whitespace().collect::<Vec<_>>();
-        match (i, parts.as_slice()) {
-            (0, ["+"]) => ui.write().edit = "+".into(),
-            (0, [name]) => invoke(ui, "mcp.show", json!({"name":name})),
-            (0, ["auth", name]) => invoke(ui, "mcp.auth", json!({"name":name})),
-            (0, ["test", name]) => ask(
-                ui,
-                "mcp.test",
-                name,
-                "Tester et éventuellement appeler un outil de",
-            ),
-            (0, ["restart", name]) => ask(ui, "mcp.restart", name, "Redémarrer"),
-            (0, ["enable", name]) => ask(ui, "mcp.enable", name, "Activer"),
-            (0, ["disable", name]) => ask(ui, "mcp.disable", name, "Désactiver"),
-            (1, ["rm", name]) => ask(ui, "secret.rm", name, "Supprimer le secret"),
-            _ => {}
+        match shortcut(i, &args) {
+            Some(Shortcut::Create) => ui.write().edit = "+".into(),
+            Some(Shortcut::Action(action, name)) => apply(ui, action, name),
+            None => {}
         }
     });
     let v = ui.read();
@@ -233,7 +178,7 @@ pub fn Panel() -> Element {
                 nav{class:"side scroll",
                     div{class:"row",h3{class:"grow","Réglages"}button{class:"prefsMobile",aria_label:"Fermer les réglages",onclick:move |_|open.set(false),Icon{name:"x"}}}
                     if cfg!(feature="apple-shell"){p{class:"sub","Mac en ligne · contrôle autorisé"}}
-                    for (i,(label,icon,_)) in SECTIONS.iter().copied().enumerate(){
+                    for (i,(label,icon)) in SECTIONS.iter().copied().enumerate(){
                         button{class:if v.selected&&i==tab{"active"}else{""},disabled:v.busy,onclick:move |_|switch(ui,i),Icon{name:icon} "{label}"}
                     }
                 }
@@ -247,7 +192,7 @@ pub fn Panel() -> Element {
                     if let Some((method,name,label))=v.confirm.clone(){
                         div{class:"notice warn row",span{class:"grow","{label} {name} ?"}
                             button{onclick:move |_|ui.write().confirm=None,"Annuler"}
-                            button{class:"primary",onclick:move |_|invoke(ui,method,json!({"name":name})),"Confirmer"}
+                            button{class:"primary",onclick:move |_|invoke(ui,Some(method.packet(&name))),"Confirmer"}
                         }
                     }
                     fieldset{class:"scroll",disabled:v.busy||v.confirm.is_some(),
@@ -286,7 +231,7 @@ fn List() -> Element {
                         div{class:"entry row",
                             code{class:"grow",{format!("${{SECRET:{name}}}")}}
                             button{onclick:{let n=name.clone();move |_|ui.write().edit=n.clone()},"Remplacer"}
-                            button{title:"Supprimer",onclick:move |_|ask(ui,"secret.rm",&name,"Supprimer le secret"),Icon{name:"trash-2"}}
+                            button{title:"Supprimer",onclick:move |_|apply(ui,Action::RemoveSecret,&name),Icon{name:"trash-2"}}
                         }
                     }
                 }
@@ -294,7 +239,7 @@ fn List() -> Element {
             2=>rsx!{Config{}},
             3=>rsx!{models::Models{}},
             4=>rsx!{
-                button{class:"hi",onclick:move |_|invoke(ui,"skill.reload",json!({})),"Recharger les skills"}
+                button{class:"hi",onclick:move |_|apply(ui,Action::Skills,""),"Recharger les skills"}
                 for skill in rows(d){div{class:"entry",strong{{string(&skill["name"])}} small{" · "{string(&skill["scope"])}} div{class:"sub",{string(&skill["description"])}}}}
             },
             5=>rsx!{
@@ -338,12 +283,12 @@ fn Server(item: Value) -> Element {
     rsx! {div{class:"entry",
         div{class:"row",strong{class:"grow","{name}"} small{{format!("{} · {} outils · {}",string(&item["transport"]),item["tools"],state)}}}
         div{class:"row actions",
-            button{class:"hi",onclick:{let n=name.clone();move |_|invoke(ui,"mcp.show",json!({"name":n}))},"Configurer"}
-            button{onclick:{let n=name.clone();move |_|ask(ui,"mcp.test",&n,"Tester et éventuellement appeler un outil de")},"Tester"}
-            button{onclick:{let n=name.clone();move |_|invoke(ui,"mcp.auth",json!({"name":n}))},"OAuth"}
-            button{onclick:{let n=name.clone();move |_|ask(ui,if disabled{"mcp.enable"}else{"mcp.disable"},&n,if disabled{"Activer"}else{"Désactiver"})},if disabled{"Activer"}else{"Désactiver"}}
-            button{title:"Redémarrer",onclick:{let n=name.clone();move |_|ask(ui,"mcp.restart",&n,"Redémarrer")},Icon{name:"rotate-ccw"}}
-            button{title:"Supprimer",onclick:move |_|ask(ui,"mcp.rm",&name,"Supprimer le serveur"),Icon{name:"trash-2"}}
+            button{class:"hi",onclick:{let n=name.clone();move |_|apply(ui,Action::Show,&n)},"Configurer"}
+            button{onclick:{let n=name.clone();move |_|apply(ui,Action::Test,&n)},"Tester"}
+            button{onclick:{let n=name.clone();move |_|apply(ui,Action::Auth,&n)},"OAuth"}
+            button{onclick:{let n=name.clone();move |_|apply(ui,if disabled{Action::Enable}else{Action::Disable},&n)},if disabled{"Activer"}else{"Désactiver"}}
+            button{title:"Redémarrer",onclick:{let n=name.clone();move |_|apply(ui,Action::Restart,&n)},Icon{name:"rotate-ccw"}}
+            button{title:"Supprimer",onclick:move |_|apply(ui,Action::RemoveServer,&name),Icon{name:"trash-2"}}
         }
     }}
 }

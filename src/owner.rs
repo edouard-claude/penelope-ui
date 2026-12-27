@@ -1,7 +1,7 @@
 //! Actions explicites du propriétaire. Les documents ne transitent pas par le journal.
 use super::*;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
-use serde_json::{Value, json};
+use penelope_companion::actions::owner::{self as command, Kind};
+use serde_json::Value;
 #[component]
 pub fn Command(name: String, arg: String) -> Element {
     let mut s = store();
@@ -15,11 +15,15 @@ pub fn Command(name: String, arg: String) -> Element {
     let a = s.read();
     let thread = a.threads[a.ti].session.clone();
     let enabled = actions::controls(&a);
-    let server = name == "p";
-    let one = name == "oublie";
-    let forget = name == "forget" || one;
-    let import = name == "mien";
-    let list = forget && selected().is_empty();
+
+    let Some(kind) = Kind::parse(&name) else {
+        return rsx! {p{"Commande invalide."}};
+    };
+    let server = kind == Kind::Prompt;
+    let one = kind == Kind::ForgetOne;
+    let forget = kind.forget();
+    let import = kind == Kind::Document;
+    let list = kind.listing(&selected());
     let title = match name.as_str() {
         "mien" => "Document rédigé par moi",
         "retiens" => "Retenir en mémoire de fond",
@@ -27,14 +31,11 @@ pub fn Command(name: String, arg: String) -> Element {
         "forget" => "Oublier les souvenirs d’une session",
         _ => "Prompts MCP",
     };
-    let write = !server && !list;
-    let mut params = json!({"name":name,"thread":thread,"input":value().trim(),"confirmed":confirmed(),"session":selected()});
-    if let Some((filename, encoded)) = file() {
-        params["filename"] = json!(filename);
-        params["data"] = json!(encoded);
-    }
+
+    let write = kind.write(&selected());
+    let params = command::packet(&name, &thread, &value(), confirmed(), &selected(), file());
     let initial = params.clone();
-    let autoload = enabled && (list || server);
+    let autoload = enabled && !write;
     use_future(move || {
         let packet = initial.clone();
         async move {
@@ -62,10 +63,10 @@ pub fn Command(name: String, arg: String) -> Element {
                 input{r#type:"file",disabled:busy(),onchange:move|e|{
                     file.set(None);confirmed.set(false);response.set(Value::Null);error.set(String::new());
                     if let Some(f)=e.files().into_iter().next(){
-                        if f.size()>150000{error.set("Document trop volumineux.".into());return}
+                        if f.size()>command::MAX_DOCUMENT{error.set("Document trop volumineux.".into());return}
                         busy.set(true);spawn(async move{
-                            match f.read_bytes().await{
-                                Ok(data) if !data.is_empty()&&data.len()<=150000=>file.set(Some((f.name(),STANDARD.encode(data)))),
+                            match f.read_bytes().await.ok().and_then(|bytes|command::document(f.name(),&bytes)){
+                                Some(data)=>file.set(Some(data)),
                                 _=>error.set("Lecture du document impossible.".into())
                             }
                             busy.set(false);
@@ -79,19 +80,19 @@ pub fn Command(name: String, arg: String) -> Element {
             if let Some(rows)=response.read().as_array(){if rows.is_empty(){small{"Aucun résultat"}}
                 for row in rows{
                     button{class:"wide",disabled:busy(),onclick:{
-                        let label=row[if one{"uid"}else if forget{"id"}else{"name"}].as_str().unwrap_or_default().to_owned();
+                        let label=row[kind.field()].as_str().unwrap_or_default().to_owned();
                         move|_|{
                             if forget{selected.set(label.clone())}else{let text=value();value.set(format!("{} {} ",text.trim(),label).trim_start().to_string());response.set(Value::Null)}
                             confirmed.set(false);
                         }
-                    },{row["text"].as_str().or(row["title"].as_str()).or(row["name"].as_str()).or(row["id"].as_str()).unwrap_or("Session")} if forget&&selected()==row[if one{"uid"}else{"id"}]{" ✓"}}
+                    },{row["text"].as_str().or(row["title"].as_str()).or(row["name"].as_str()).or(row["id"].as_str()).unwrap_or("Session")} if forget&&selected()==row[kind.field()]{" ✓"}}
                 }
             }else if let Some(text)=response.read()["text"].as_str(){
                 p{"Contenu fourni par le serveur MCP. Vérifie-le avant l’envoi au modèle."}
                 div{class:"message","{text}"}
                 button{class:"primary",onclick:{let text=text.to_owned();move |_|{
                     let mut a=s.write();let ti=a.ti;
-                    a.threads[ti].draft=format!("[Prompt MCP · {}]\n{}",value(),text);
+                    a.threads[ti].draft=command::prompt(&value(),&text);
                     a.thread(ti);
                 }},"Préparer dans le chat"}
             }else if !response.read().is_null(){tools::Results{value:response()}}
@@ -99,7 +100,7 @@ pub fn Command(name: String, arg: String) -> Element {
             if !error.read().is_empty(){p{class:"warn","{error}"}}
             div{class:"row actions",
                 if !write || response.read().is_null()||response.read().is_array(){
-                    button{class:"primary",disabled:busy()||(import&&file.read().is_none())||(name=="retiens"&&value.read().trim().is_empty()),onclick:move |_|{
+                    button{class:"primary",disabled:busy()||!kind.ready(file.read().is_some(),&value.read()),onclick:move |_|{
                         if busy(){return}
                         if write&&!confirmed(){confirmed.set(true);return}
                         let packet=params.clone();

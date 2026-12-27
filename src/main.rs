@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use model::{Page::*, *};
 mod actions;
 mod approvals;
-mod artifacts;
+
 mod attachments;
 mod catalog;
 mod conversations;
@@ -13,7 +13,7 @@ mod live;
 mod markdown;
 mod metrics;
 mod mobile;
-mod model;
+use penelope_companion::{Workspace, model};
 mod owner;
 mod panels;
 mod routes;
@@ -21,14 +21,9 @@ mod routes;
 mod settings;
 mod tools;
 mod widgets;
-use widgets::Widget;
+
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 fn main() {
-    #[cfg(all(feature = "desktop", unix))]
-    if std::env::args().nth(1).as_deref() == Some("--settings-request") {
-        settings::serve_phone();
-        return;
-    }
     #[cfg(all(feature = "desktop", target_os = "macos"))]
     if std::env::var_os("HOME").is_some_and(|h| {
         std::path::PathBuf::from(h)
@@ -51,51 +46,11 @@ fn main() {
     dioxus::launch(App)
 }
 #[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Clone)]
-struct Thread {
-    session: String,
-    name: String,
-    draft: String,
-    posts: Vec<Post>,
-}
-#[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Clone)]
-struct Post {
-    #[cfg_attr(feature = "apple-shell", serde(skip))]
-    active: bool,
-    #[cfg_attr(feature = "apple-shell", serde(default))]
-    metrics: Option<metrics::Metrics>,
-    key: String,
-    via: String,
-    question: String,
-    answer: String,
-    flow: Option<usize>,
-    widget: Option<Widget>,
-    #[cfg_attr(feature = "apple-shell", serde(default))]
-    approval: Option<String>,
-}
-#[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Clone)]
-struct Note {
-    name: String,
-    body: String,
-    versions: Vec<String>,
-    enabled: bool,
-}
-#[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Clone)]
-struct Rule {
-    name: String,
-    when: String,
-    time: String,
-    flow: usize,
-    on: bool,
-}
-#[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
 struct State {
+    #[cfg_attr(feature = "apple-shell", serde(flatten))]
+    workspace: Workspace,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     attachment: Option<attachments::Draft>,
-    link: live::Link,
     drawer: usize,
     page: Page,
     left: bool,
@@ -103,97 +58,51 @@ struct State {
     logo: usize,
     light: bool,
     query: Option<String>,
-    error: String,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     command: Option<actions::Request>,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     modal: Option<String>,
-    flows: Vec<Flow>,
-    fi: usize,
-    runs: Vec<Run>,
-    ri: usize,
-    node: usize,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     publishing: bool,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     polling: bool,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     monitor: usize,
-    pending: Option<(usize, usize)>,
-    undo: Vec<Flow>,
-    redo: Vec<Flow>,
-    threads: Vec<Thread>,
-    ti: usize,
-    tabs: Vec<usize>,
     ask: String,
-    notes: Vec<Note>,
-    ni: usize,
-    rules: Vec<Rule>,
-    ai: usize,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     widget_focus: String,
 }
+impl std::ops::Deref for State {
+    type Target = Workspace;
+    fn deref(&self) -> &Workspace {
+        &self.workspace
+    }
+}
+impl std::ops::DerefMut for State {
+    fn deref_mut(&mut self) -> &mut Workspace {
+        &mut self.workspace
+    }
+}
 impl State {
     fn new() -> Self {
-        let flows = MODELS
-            .iter()
-            .enumerate()
-            .map(|(i, (slug, title, steps))| Flow::new(title, slug, steps, i == 2 || i == 4))
-            .collect::<Vec<_>>();
-        let runs = vec![];
-        let threads = vec![Thread {
-            session: "ui-main".into(),
-            name: "Conversation".into(),
-            draft: String::new(),
-            posts: vec![],
-        }];
-        let notes = vec![Note {
-            name: "Nouvelle note".into(),
-            body: String::new(),
-            versions: vec![],
-            enabled: true,
-        }];
-        let rules = vec![];
         Self {
+            workspace: Workspace::new(),
             attachment: None,
             drawer: 0,
             page: Chat,
-            link: live::Link::default(),
             left: true,
             right: true,
             logo: 0,
             light: false,
             query: None,
-            error: String::new(),
             command: None,
             modal: None,
-            flows,
-            fi: 0,
-            runs,
-            ri: 0,
-            node: 1,
             publishing: false,
             polling: false,
             monitor: 0,
-            pending: None,
-            undo: vec![],
-            redo: vec![],
-            threads,
-            ti: 0,
-            tabs: vec![0],
             ask: EXAMPLE.into(),
-            notes,
-            ni: 0,
-            rules,
-            ai: 0,
             widget_focus: String::new(),
         }
-    }
-    fn has_thread_notes(&self) -> bool {
-        self.link
-            .notes
-            .iter()
-            .any(|n| n["session"] == self.threads[self.ti].session && n["value"].is_string())
     }
     fn has_inspector(&self) -> bool {
         match self.page {
@@ -223,10 +132,10 @@ impl State {
     }
     fn ask_chat(&mut self) {
         self.fresh();
-        self.threads[self.ti].draft = self.ask.clone();
+        self.workspace.threads[self.workspace.ti].draft = self.ask.clone();
     }
     fn send(&mut self, force: bool) {
-        let q = std::mem::take(&mut self.threads[self.ti].draft)
+        let q = std::mem::take(&mut self.workspace.threads[self.workspace.ti].draft)
             .trim()
             .to_owned();
         if q.is_empty() {
@@ -235,11 +144,7 @@ impl State {
         if !force && actions::intercept(self, &q) {
             return;
         }
-        self.enqueue(if force {
-            format!("Crée un brouillon de workflow modifiable pour cette demande : {q}")
-        } else {
-            q
-        });
+        self.enqueue(Workspace::message(q, force));
     }
     fn editor(&mut self, i: usize) {
         self.fi = i;
@@ -249,38 +154,11 @@ impl State {
         self.nav(Editor)
     }
     fn copy_edit(&mut self, i: usize) {
-        if i < 6 {
-            let mut f = self.flows[i].clone();
-            f.slug.push_str(&format!("-{}", self.flows.len()));
-            f.name.push_str(" · copie");
-            self.flows.push(f);
-            self.editor(self.flows.len() - 1)
-        } else {
-            self.editor(i)
-        }
-    }
-    fn snapshot(&mut self) {
-        if self.undo.len() >= 60 {
-            self.undo.remove(0);
-        }
-        self.undo.push(self.flows[self.fi].clone());
-        self.redo.clear()
-    }
-    fn flow_mut(&mut self) -> &mut Flow {
-        &mut self.flows[self.fi]
-    }
-    fn selected(&mut self) -> &mut Node {
-        let id = self.node;
-        self.flow_mut().edit(id)
+        let j = self.editable(i);
+        self.editor(j)
     }
     fn select(&mut self, id: usize) {
-        if let Some((src, k)) = self.pending.take() {
-            self.snapshot();
-            self.flow_mut().edit(src).edges[k] = id;
-            self.node = src;
-        } else {
-            self.node = id
-        }
+        self.workspace.select(id);
         self.right = true;
         self.drawer = 2;
     }
@@ -768,4 +646,20 @@ fn open_voice(background: bool) -> bool {
         }
         app.is_dir() && open.arg(app).status().is_ok_and(|s| s.success())
     })
+}
+
+#[cfg(all(test, feature = "apple-shell"))]
+#[test]
+fn apple_snapshot_keeps_the_flat_format() {
+    let mut a = State::new();
+    a.threads[0].draft = "Message non envoyé".into();
+    let mut v = serde_json::to_value(a).unwrap();
+    assert!(v.get("workspace").is_none());
+    assert_eq!(v["threads"][0]["draft"], "Message non envoyé");
+    for key in ["titles", "removed", "models"] {
+        v["link"].as_object_mut().unwrap().remove(key);
+    }
+    let restored: State = serde_json::from_value(v).unwrap();
+    assert_eq!(restored.threads[0].draft, "Message non envoyé");
+    assert!(!restored.link.routing);
 }

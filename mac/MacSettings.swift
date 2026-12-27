@@ -37,9 +37,7 @@ final class MacSettings {
   private static func run(_ request: Data) -> Data {
     let failure = Data("{\"error\":\"timeout\"}".utf8)
     let proc = Process()
-    proc.executableURL = Bundle.main.bundleURL.deletingLastPathComponent()
-      .deletingLastPathComponent().appending(path: "MacOS/penelope-ui")
-    proc.arguments = ["--settings-request"]
+    proc.executableURL = Bundle.main.bundleURL.appending(path: "Contents/MacOS/penelope-companion")
     let input = Pipe(), output = Pipe()
     proc.standardInput = input
     proc.standardOutput = output

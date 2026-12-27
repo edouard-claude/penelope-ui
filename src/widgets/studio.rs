@@ -1,27 +1,15 @@
 use super::*;
+use penelope_companion::widgets::gallery::{BRIEF_LIMIT, Collection, Entry, Stage, valid_brief};
 
-fn entries(book: &Value) -> impl Iterator<Item = &Value> {
-    rows(&book["published"]).iter().chain(rows(&book["drafts"]))
-}
-fn matches_id(v: &Value, id: &str) -> bool {
-    !id.is_empty() && (v["id"] == id || v["key"] == id)
-}
-fn name(v: &Value) -> String {
-    if v["spec"]["name"].is_string() {
-        text(&v["spec"]["name"])
-    } else {
-        text(&v["brief"]).chars().take(66).collect()
-    }
-}
-fn status(v: &Value) -> &'static str {
-    if v["key"].is_string() {
+fn status(item: &Entry) -> &'static str {
+    if item.published {
         return "Disponible dans le chat";
     }
-    match v["state"].as_str() {
-        Some("ready") => "Brouillon",
-        Some("started") => "Création en cours…",
-        Some("failed") => "À reformuler",
-        _ => "En attente…",
+    match item.stage {
+        Stage::Ready => "Brouillon",
+        Stage::Started => "Création en cours…",
+        Stage::Failed => "À reformuler",
+        Stage::Pending => "En attente…",
     }
 }
 
@@ -29,43 +17,47 @@ fn status(v: &Value) -> &'static str {
 pub fn Studio() -> Element {
     let mut s = store();
     let a = s.read();
-    let book = &a.link.library;
     let selected = &a.widget_focus;
-    let item = entries(book).find(|v| matches_id(v, selected));
-    let pending = a.link.queue.iter().any(|v| v["id"] == *selected);
+    let item = a.link.gallery_entry(selected);
+    let pending = a.link.designing(selected);
+    let published = a
+        .link
+        .gallery_items(Collection::Published)
+        .collect::<Vec<_>>();
+    let drafts = a.link.gallery_items(Collection::Drafts).collect::<Vec<_>>();
     rsx! {
         section{class:"widgetStudio",
             if !a.link.widget_error.is_empty(){p{role:"alert","{a.link.widget_error}"}}
             if !selected.is_empty(){
                 button{class:"backGallery",onclick:move |_|s.write().widget_focus.clear(),Icon{name:"blocks"} "Galerie"}
                 if pending{p{role:"status","Envoi de ta description…"}}
-                else if selected=="+"{Design{item:Value::Null}}
-                else if let Some(item)=item{Design{key:"{selected}",item:item.clone()}}
+                else if selected=="+"{Design{item:None}}
+                else if let Some(item)=item{Design{key:"{selected}",item:Some(item)}}
                 else{p{"Ce widget n’est plus dans la galerie."}}
             }else{
                 div{class:"row",
                     h2{class:"grow","Galerie de widgets"}
-                    button{class:"primary",disabled:book["version"]!=1,onclick:move |_|{let mut a=s.write();a.widget_focus="+".into();a.link.widget_error.clear()},Icon{name:"plus"} "Créer"}
+                    button{class:"primary",disabled:!a.link.gallery_ready(),onclick:move |_|{let mut a=s.write();a.widget_focus="+".into();a.link.widget_error.clear()},Icon{name:"plus"} "Créer"}
                 }
-                if book["version"]!=1{p{"Connexion au catalogue de Pénélope…"}}
-                else if entries(book).next().is_none(){
+                if !a.link.gallery_ready(){p{"Connexion au catalogue de Pénélope…"}}
+                else if published.is_empty()&&drafts.is_empty(){
                     div{class:"galleryEmpty",Icon{name:"sparkles"}
                         strong{"Que veux-tu retrouver dans tes réponses ?"}
                         p{"Décris une carte avec des repères, un suivi de budget ou un comparatif. Pénélope te proposera un aperçu."}
                     }
                 }
-                for (collection,title) in [("published","Dans le chat"),("drafts","Brouillons")]{
-                    if !rows(&book[collection]).is_empty(){
+                for (collection,title) in [(published,"Dans le chat"),(drafts,"Brouillons")]{
+                    if !collection.is_empty(){
                         h3{"{title}"}
                         div{class:"galleryGrid",
-                            for (id,item) in rows(&book[collection]).iter().map(|v|(text(&v["id"]),v)){
-                                button{class:"galleryCard",key:"{id}",onclick:move |_|s.write().widget_focus=id.clone(),
+                            for item in collection{
+                                button{class:"galleryCard",key:"{item.id}",onclick:{let id=item.id.clone();move |_|s.write().widget_focus=id.clone()},
                                     div{class:"row",
-                                        Icon{name:match item["spec"]["blocks"][0]["kind"].as_str(){Some("map")=>"map-pin",Some("list")=>"list-checks",Some("bars"|"gauge"|"metric")=>"chart-line",_=>"sparkles"}}
-                                        b{class:"grow",{name(item)}} Icon{name:"chevron-right"}
+                                        Icon{name:match item.kind.as_str(){"map"=>"map-pin","list"=>"list-checks","bars"|"gauge"|"metric"=>"chart-line",_=>"sparkles"}}
+                                        b{class:"grow","{item.name}"} Icon{name:"chevron-right"}
                                     }
-                                    if item["spec"]["usage"].is_string(){span{{text(&item["spec"]["usage"])}}}
-                                    small{{status(item)}}
+                                    if !item.usage.is_empty(){span{"{item.usage}"}}
+                                    small{{status(&item)}}
                                 }
                             }
                         }
@@ -77,49 +69,42 @@ pub fn Studio() -> Element {
     }
 }
 #[component]
-fn Design(item: Value) -> Element {
+fn Design(item: Option<Entry>) -> Element {
     let mut s = store();
-    let new = item.is_null();
-    let published = item["key"].is_string();
-    let ready = item["state"] == "ready";
-    let failed = item["state"] == "failed";
+    let new = item.is_none();
+    let failed = item.as_ref().is_some_and(Entry::failed);
     let mut editing = use_signal(|| new || failed);
     let mut brief = use_signal(|| {
-        if failed {
-            text(&item["brief"])
-        } else {
-            String::new()
-        }
+        item.as_ref()
+            .filter(|i| i.failed())
+            .map(|i| i.brief.clone())
+            .unwrap_or_default()
     });
     let mut deleting = use_signal(|| false);
-    let rev = text(&item["id"]);
+    let rev = item.as_ref().map(|i| i.id.clone());
     let save = {
-        let revision = rev.clone();
+        let revision = rev.clone().unwrap_or_default();
         move |remove: bool| {
             let mut a = s.write();
-            a.link
-                .queue
-                .push(json!({"op":"publish","id":live::id(),"revision":revision,"remove":remove}));
-            a.link.widget_error.clear();
-            a.widget_focus.clear();
+            if a.link.change_widget(&revision, remove) {
+                a.widget_focus.clear();
+            }
         }
     };
-    let remove = save.clone();
+    let mut remove = save.clone();
     let mut save = save;
-    let mut remove = remove;
-    let disabled = s.read().link.queue.iter().any(|q| q["revision"] == rev);
+    let disabled = rev.as_deref().is_some_and(|id| s.read().link.changing(id));
     rsx! {
-        if new{h2{"Créer un widget"}}
-        else{
-            small{{status(&item)}}
-            h2{{name(&item)}}
-            if ready{
-                p{{text(&item["spec"]["usage"])}}
+        if let Some(entry)=&item{
+            small{{status(entry)}}
+            h2{"{entry.name}"}
+            if entry.ready(){
+                p{"{entry.usage}"}
                 small{"Aperçu · données d’exemple"}
-                Presentation{view:item["spec"]["preview"].clone()}
+                Presentation{view:entry.preview.clone()}
             }else if failed{p{role:"alert","Pénélope n’a pas produit de widget valide. Précise les données à afficher puis réessaie."}}
             else{div{role:"status",class:"turnActivity","Pénélope prépare l’aperçu" span{i{}i{}i{}}}}
-        }
+        }else{h2{"Créer un widget"}}
         if editing()||failed{
             label{r#for:"widgetPrompt",if new||failed{"Que doit afficher Pénélope et dans quelles situations ?"}else{"Que veux-tu modifier ?"}}
             if new&&brief.read().is_empty(){
@@ -133,20 +118,19 @@ fn Design(item: Value) -> Element {
                     }
                 }
             }
-            textarea{id:"widgetPrompt",class:"field",maxlength:"1000",value:"{brief}",placeholder:"Quand je cherche des restaurants, propose une carte OpenStreetMap avec un point par adresse et une liste des noms.",oninput:move|e|brief.set(e.value())}
+            textarea{id:"widgetPrompt",class:"field",maxlength:"{BRIEF_LIMIT}",value:"{brief}",placeholder:"Quand je cherche des restaurants, propose une carte OpenStreetMap avec un point par adresse et une liste des noms.",oninput:move|e|brief.set(e.value())}
             small{"La génération utilise le Mac en priorité et le modèle de secours si le Mac est absent."}
-            button{class:"primary",disabled:brief.read().trim().is_empty()||disabled,onclick:move |_|{
-                let id=live::id();
+            button{class:"primary",disabled:!valid_brief(&brief.read())||disabled,onclick:move |_|{
                 let mut a=s.write();
-                a.link.queue.push(json!({"op":"design","id":id,"brief":brief().trim(),"base":(!new).then_some(&rev)}));
-                a.widget_focus=id;
-                a.link.widget_error.clear();
+                if let Some(id)=a.link.design_widget(&brief(),rev.as_deref()){
+                    a.widget_focus=id;
+                }
             },Icon{name:"sparkles"}"Générer l’aperçu"}
         }
-        if !new&&(ready||failed){
+        if let Some(entry)=item.filter(Entry::removable){
             div{class:"row galleryActions",
-                if ready&&!published&&!editing(){button{class:"primary",disabled,onclick:move |_|save(false),Icon{name:"check"} "Publier dans le chat"}}
-                if ready{button{class:"outline",onclick:move |_|{editing.toggle();deleting.set(false);},Icon{name:"pencil"} if editing(){"Annuler"}else{"Modifier"}}}
+                if entry.publishable()&&!editing(){button{class:"primary",disabled,onclick:move |_|save(false),Icon{name:"check"} "Publier dans le chat"}}
+                if entry.ready(){button{class:"outline",onclick:move |_|{editing.toggle();deleting.set(false);},Icon{name:"pencil"} if editing(){"Annuler"}else{"Modifier"}}}
                 if !editing()||failed{
                     if deleting(){button{class:"outline",disabled,onclick:move |_|remove(true),"Confirmer la suppression"} button{onclick:move |_|deleting.set(false),"Annuler"}}
                     else{button{class:"outline",onclick:move |_|deleting.set(true),Icon{name:"trash-2"} "Supprimer"}}

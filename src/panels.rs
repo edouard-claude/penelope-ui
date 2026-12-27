@@ -35,17 +35,7 @@ pub fn LibraryView() -> Element {
                 label: "Nouveau",
                 onclick: move |_| {
                     let mut x = s.write();
-                    let i = x.flows.len();
-                    x.flows
-                        .push(
-                            Flow::new(
-                                "Nouveau workflow",
-                                &format!("workflow-{}", i + 1),
-                                &["Première étape"],
-                                false,
-                            ),
-                        );
-                    x.editor(i)
+                    let i=x.create_flow();x.editor(i)
                 },
             }
         }
@@ -94,8 +84,8 @@ pub fn LibraryView() -> Element {
             }
         }
         for (label, range) in [
-            ("Mes workflows", (6..a.flows.len()).rev().collect::<Vec<_>>()),
-            ("Modèles de Pénélope · parcours simplifiés", (0..6).collect()),
+            ("Mes workflows", (MODELS.len()..a.flows.len()).rev().collect::<Vec<_>>()),
+            ("Modèles de Pénélope · parcours simplifiés", (0..MODELS.len().min(a.flows.len())).collect()),
         ]
         {
             div { class: "wf-title", "{label}" }
@@ -129,7 +119,7 @@ pub fn LibraryView() -> Element {
                                     small { class: "cut", "{text}" }
                                 }
                                 span { class: "token",
-                                    if i < 6 {
+                                    if i < MODELS.len() {
                                         "Modèle"
                                     } else if let Some(j) = last {
                                         "{a.runs[j].state.text()}"
@@ -276,14 +266,7 @@ pub fn ChatView() -> Element {
     }
 }
 fn plan(x: &mut State, f: usize) {
-    x.rules.push(Rule {
-        name: x.flows[f].name.clone(),
-        flow: f,
-        when: "En semaine".into(),
-        time: "09:00".into(),
-        on: false,
-    });
-    x.ai = x.rules.len() - 1;
+    x.plan(f);
     x.nav(Rules);
     x.right = true;
     x.drawer = 2;
@@ -362,15 +345,7 @@ pub fn Lists() -> Element {
                         class: "primary",
                         onclick: move |_| {
                             let mut x = s.write();
-                            x.notes
-                                .push(Note {
-                                    name: "Nouvelle note".into(),
-                                    body: String::new(),
-                                    versions: vec![],
-                                    enabled: true,
-                                });
-                            x.ni = x.notes.len() - 1;
-                            x.right = true;
+                            x.create_note();x.right = true;
                             x.drawer = 2;
                         },
                     }
@@ -465,7 +440,7 @@ pub fn Details() -> Element {
     let i = a.fi;
     let f = &a.flows[i];
     let ri = a.ri;
-    let copy_label = if i < 6 {
+    let copy_label = if i < MODELS.len() {
         "Modifier une copie"
     } else {
         "Modifier"
@@ -629,12 +604,7 @@ fn NoteEditor(index: usize) -> Element {
                 onclick: move | _ |
                         {
                     let mut x = s.write();
-                    let n = &mut x.notes[index];
-                    n.body = content();
-                    if n.versions.last() != Some(&n.body) {
-                        n.versions.push(n.body.clone())
-                    }
-                    x.share_note(index);
+                    x.save_note(index,content());
                 },
             }
         }
@@ -671,15 +641,7 @@ fn RuleEditor(index: usize) -> Element {
                 value: "{r.when}",
                 onchange: move | e | s.write().rules[index].when = e
                         .value(),
-                for name in [
-                    "Chaque jour",
-                    "En semaine",
-                    "Chaque lundi",
-                    "Webhook",
-                    "Événement",
-                    "Fichier modifié",
-                ]
-                {
+                for name in penelope_companion::execution::triggers() {
                     option { value: name, selected: name == r
                                 .when, "{name}" }
                 }
@@ -694,8 +656,7 @@ fn RuleEditor(index: usize) -> Element {
             select {
                 class: "field",
                 value: "{r.flow}",
-                onchange: move | e | s.write().rules[index].flow =
-                        e.value().parse().unwrap(),
+                onchange: move | e | s.write().assign_rule(index,&e.value()),
                 for (i, f) in a.flows.iter().enumerate() {
                     option { value: "{i}", selected: i == r.flow, "{f.name}" }
                 }
@@ -827,9 +788,7 @@ pub fn Overlay() -> Element {
                                 class: "wide",
                                 onclick: move |_| {
                                     let mut x = s.write();
-                                    x.snapshot();
-                                    let id = x.node;
-                                    x.node = x.flow_mut().insert(id, 0, kind);
+                                    x.add_node(kind);
                                     x.modal = None;
                                     x.right = true;
                                     x.drawer = 2;
