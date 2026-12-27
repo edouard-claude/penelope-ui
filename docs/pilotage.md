@@ -65,3 +65,11 @@ Le Mac doit être actif à l’envoi. Le journal partagé contient le nom et la 
 **MCP** affiche les serveurs que le moteur déclare prêts. Sur iPhone, toucher MCP et valider Face ID pour lire la liste. Sur Mac, elle est aussi actualisée toutes les trente secondes.
 
 Sous les nouvelles réponses, toucher la durée et le total de tokens pour consulter le détail. Les tokens en cache font partie de l’entrée. La durée inclut les outils et exclut l’attente de synchronisation. Seule la durée est affichée si le moteur ne fournit pas les compteurs du tour.
+
+## Approbations sur iPhone
+
+Dans **Pénélope Voix** sur le Mac, activer **Autoriser les décisions de l’iPhone** pour la durée de la liaison. Les réglages, les consultations et le dépôt restent indépendants.
+
+Quand le Mac est disponible, la sonde de présence actualise le nombre de demandes actives des fils associés. **Voir** au-dessus du message ou `/approvals` ouvre les cartes de tous ces fils, y compris celles apparues après une première décision. Une carte dans l’historique peut déjà être expirée. Seul le moteur connaît son état actuel.
+
+L’iPhone demande Face ID pour lire les cartes par WebRTC, puis à chaque confirmation. Le Mac vérifie à nouveau la session, la demande et les choix permis avant de transmettre la décision au moteur. Après une coupure, actualiser la liste pour vérifier le résultat. Aucune décision n’est rejouée automatiquement.

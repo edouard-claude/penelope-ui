@@ -48,6 +48,8 @@ struct VoiceApp: App {
           if voice.paired {
             Toggle("Autoriser les consultations",isOn:$voice.readsEnabled)
             Text("Serveurs MCP connectés, contexte, statut, consommation, budget, mode et heures silencieuses. Lecture seule jusqu’à l’arrêt de l’accès.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Autoriser les décisions de l’iPhone",isOn:$voice.decisionsEnabled)
+            Text("Uniquement les demandes des fils associés. Face ID à chaque décision.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser le dépôt de fichiers",isOn:$voice.depositsEnabled)
             Text("Pièces jointes du chat, 25 Mo par fichier. Aucun accès en lecture au disque.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser les réglages de l’iPhone",isOn:$voice.adminEnabled)

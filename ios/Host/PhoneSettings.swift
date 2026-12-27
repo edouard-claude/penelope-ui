@@ -14,6 +14,7 @@ final class PhoneSettings {
   private var transfer: String?
   private var approvedTransfer: String?
   private var consulting = false
+  private var biometricReason = ""
   private var authorizedUntil = Date.distantPast
 
   func close() {
@@ -58,7 +59,14 @@ final class PhoneSettings {
       transfer = [id,thread,String(size),ext].joined(separator:"|")
       if fields["offset"] as? Int == 0 {approvedTransfer=nil}
     }
-    consulting = packet["method"] as? String == "ui.read" || transfer != nil
+    switch packet["method"] as? String {
+    case "ui.read": biometricReason="Consulter Pénélope sur le Mac"
+    case "ui.approvals": biometricReason="Consulter les demandes de ce fil sur le Mac"
+    case "ui.decide": biometricReason="Confirmer cette décision sur le Mac"
+    case "ui.deposit": biometricReason="Joindre ce fichier sur ton Mac"
+    default: biometricReason=""
+    }
+    consulting = !biometricReason.isEmpty
     pending = data
     callback = reply
     generation = UUID()
@@ -83,7 +91,7 @@ final class PhoneSettings {
         let context=LAContext()
         auth=context
         let accepted = try? await context.evaluatePolicy(consulting ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication,
-          localizedReason:transfer != nil ? "Joindre ce fichier sur ton Mac" : consulting ? "Consulter Pénélope sur le Mac" : "Accéder aux réglages de Pénélope sur le Mac")
+          localizedReason:consulting ? biometricReason : "Accéder aux réglages de Pénélope sur le Mac")
         guard current == generation else{return}
         auth=nil
         guard accepted == true else {fail("auth");return}

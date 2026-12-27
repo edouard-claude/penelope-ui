@@ -13,7 +13,7 @@ host.status={_ in if !started{started=true;phone.testStart(relay:true)}}
 host.error={print($0);exit(1)}
 phone.error=host.error
 host.up={precondition(host.settings);admin=MacSettings(host)}
-host.input={admin?.receive($0,allowed:(1...3).contains(phase),reads:(4...9).contains(phase),deposits:phase>=10)}
+host.input={admin?.receive($0,allowed:(1...3).contains(phase),reads:(4...9).contains(phase),deposits:(10...12).contains(phase),decisions:phase>=14)}
 func send(_ method:String,_ name:String="",_ input:String=""){
   let packet=try! JSONSerialization.data(withJSONObject:["method":method,"params":["thread":"ui-main","name":name,"input":input]])
   phone.send(packet+Data([10]))
@@ -59,7 +59,7 @@ phone.input={data in
   case 11:
     precondition((response["result"] as? [String:Any])?["next"] as? Int == 180000)
     phase=12;upload(180000)
-  default:
+  case 12:
     precondition((response["result"] as? [String:Any])?["next"] as? Int == bytes.count)
     let root=FileManager.default.homeDirectoryForCurrentUser.appending(path:"Library/Application Support/PenelopeSync/attachments").appending(path:thread)
     let file=root.appending(path:fileID+".txt")
@@ -67,7 +67,24 @@ phone.input={data in
     precondition(stored==bytes)
     try! FileManager.default.removeItem(at:file)
     try! FileManager.default.removeItem(at:root)
-    print("OK · TURN, refus, statut, consultation MCP, dépôt réel en deux blocs");exit(0)
+    phase=13;send("ui.approvals")
+  case 13:
+    precondition(response["error"] as? String=="denied")
+    phase=14;send("config.get")
+  case 14:
+    precondition(response["error"] as? String=="denied")
+    phase=15;send("ui.decide")
+  case 15:
+    precondition(response["error"] as? String=="refused")
+    phase=16
+    let packet=try! JSONSerialization.data(withJSONObject:["method":"ui.approvals","params":["scope":"paired"]])
+    phone.send(packet+Data([10]))
+  default:
+    let cards=response["result"] as! [[String:Any]]
+    for c in cards {
+      precondition((c["thread"] as? String)?.hasPrefix("ui-")==true && c["actions"] is [String] && c["payload"]==nil)
+    }
+    print("OK · TURN, droits isolés, dépôt, cartes associées",cards.count);exit(0)
   }
 }
 host.testStart(relay:true)

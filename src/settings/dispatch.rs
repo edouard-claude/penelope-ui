@@ -390,14 +390,25 @@ fn approval(p: &Value) -> Reply {
         None
     };
     let deciding = p["name"] == "approval_decide";
-    if (!id.is_empty() && !crate::approvals::valid(id))
-        || (id.is_empty() && (deciding || sid.is_some()))
-    {
+    if (!id.is_empty() && !crate::approvals::valid(id)) || (id.is_empty() && deciding) {
         return Err(invalid);
     }
     let mut query = json!({"cards":true});
     if !id.is_empty() {
         query["id"] = json!(id)
+    }
+    let mut links = std::collections::HashMap::new();
+    let paired = p["paired_list"] == true;
+    if paired {
+        for file in fs::read_dir(companion_dir()?)
+            .map_err(|_| invalid)?
+            .flatten()
+        {
+            let key = file.file_name().to_string_lossy().into_owned();
+            if let Ok(sid) = session(&key) {
+                links.insert(sid, key);
+            }
+        }
     }
     let answer = local("approvals", query)?;
     let modern = answer["cards"].is_array();
@@ -408,6 +419,10 @@ fn approval(p: &Value) -> Reply {
             || (!id.is_empty() && a["id"] != id)
             || sid.as_ref().is_some_and(|s| a["session_id"] != s.as_str())
         {
+            continue;
+        }
+        let linked = a["session_id"].as_str().and_then(|s| links.get(s));
+        if paired && linked.is_none() {
             continue;
         }
         let payload = &a["payload"];
@@ -504,6 +519,9 @@ fn approval(p: &Value) -> Reply {
             }
         }
         let mut card = json!({"id":a["id"],"subject":a["subject"],"kind":a["kind"],"risk":a["risk"],"actions":actions,"info":info,"double":payload["double"],"checkpoint":payload["checkpoint"],"clash":payload["contradiction"],"patterns":a["patterns"],"scheduled":a["scheduled"],"expires":a["expires_at"]});
+        if let Some(key) = linked {
+            card["thread"] = json!(key)
+        }
         super::rpc::mask("", &mut card);
         cards.push(card);
     }

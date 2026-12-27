@@ -165,6 +165,14 @@ pub fn Composer() -> Element {
     let i = a.ti;
     rsx! {
         div { class: "wrap composer",
+            if let Some(n)=a.link.presence["pending"].as_u64().filter(|n|*n>0) {
+                button{class:"approvalAlert",onclick:move |_|actions::select(&mut s.write(),"approvals",""),
+                    Icon{name:"circle-check"}
+                    if n==1{"1 demande à valider"}else{"{n} demandes à valider"}
+                    span{class:"grow"}
+                    "Voir"
+                }
+            }
             attachments::Chip{}
             actions::Suggestions{}
             textarea {

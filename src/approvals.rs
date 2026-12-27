@@ -69,17 +69,49 @@ fn scope(v: &Value) -> String {
     }
 }
 
+#[cfg(any(test, feature = "apple-shell"))]
+fn unavailable(route: Option<&str>) -> Option<&'static str> {
+    match route {
+        Some("mac") => None,
+        Some("catchup") => Some("Synchronisation du Mac en cours. La demande reste en attente."),
+        Some("vps") => Some("VPS actif · la décision nécessite le retour du Mac."),
+        Some("offline") => Some("Mac hors ligne. La demande reste en attente."),
+        _ => Some("Vérification de la connexion au Mac…"),
+    }
+}
+
+async fn request_card(packet: Value) -> Result<Value, &'static str> {
+    #[cfg(feature = "apple-shell")]
+    {
+        let method = if packet["name"] == "approval_decide" {
+            "ui.decide"
+        } else {
+            "ui.approvals"
+        };
+        let result = settings::rpc::call(method, packet).await;
+        let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
+        result
+    }
+    #[cfg(not(feature = "apple-shell"))]
+    actions::call(packet).await
+}
+
 #[component]
 pub(super) fn Inbox(
     #[props(default)] id: String,
     #[props(default)] thread: String,
     #[props(default)] preview: String,
 ) -> Element {
-    let enabled = actions::controls(&store().read());
+    #[cfg(feature = "apple-shell")]
+    let blocked = unavailable(store().read().link.presence["state"].as_str());
+    #[cfg(not(feature = "apple-shell"))]
+    let blocked = None::<&str>;
     let mut busy = use_signal(|| false);
     let mut data = use_signal(|| None::<Result<Value, &'static str>>);
     let mut version = use_signal(|| 0u32);
-    let request = json!({"name":"approvals","thread":thread,"id":id});
+    let request = json!({"name":"approvals","thread":thread,"id":id,"scope":"paired"});
+    let initial = cfg!(feature = "desktop")
+        || (cfg!(feature = "apple-shell") && id.is_empty() && blocked.is_none());
     let mut load = move |_| {
         if busy() {
             return;
@@ -87,7 +119,7 @@ pub(super) fn Inbox(
         busy.set(true);
         let params = request.clone();
         spawn(async move {
-            data.set(Some(actions::call(params).await));
+            data.set(Some(request_card(params).await));
             version += 1;
             busy.set(false);
         });
@@ -96,23 +128,19 @@ pub(super) fn Inbox(
     use_future(move || {
         let mut refresh = refresh.clone();
         async move {
-            if cfg!(feature = "desktop") {
+            if initial {
                 refresh(())
             }
         }
     });
-    #[cfg(feature = "apple-shell")]
-    use_drop(|| {
-        let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
-    });
     rsx! {
         section{class:"approvalBox",
             div{class:"approvalHead",
-                b{if id.is_empty(){"Demandes du Mac"}else{"Approbation"}}
-                if enabled&&!busy(){button{class:"purple",onclick:move |_|load(()),if data.read().is_none(){"Vérifier sur le Mac"}else{"Actualiser"}}}
+                b{if id.is_empty()&&cfg!(feature="apple-shell"){"Demandes des fils associés"}else if id.is_empty(){"Demandes du Mac"}else{"Approbation"}}
+                if blocked.is_none()&&!busy(){button{class:"purple",onclick:move |_|load(()),if cfg!(feature="apple-shell")&&data.read().as_ref().is_none_or(Result::is_err){"Consulter avec Face ID"}else if data.read().is_none(){"Vérifier sur le Mac"}else{"Actualiser"}}}
             }
             if data.read().is_none()&&!preview.is_empty(){span{"{preview}"}}
-            if !enabled{small{"Mac indisponible · décisions suspendues"}}
+            if let Some(message)=blocked{small{"{message}"}}
             else if busy(){small{"Vérification…"}}
             else if let Some(result)=data(){
                 match result{
@@ -121,7 +149,7 @@ pub(super) fn Inbox(
                         if let Some(items)=v.as_array(){
                             if items.is_empty(){small{if id.is_empty(){"Aucune demande en attente"}else{"Demande traitée, retirée ou expirée"}}}
                             for (cid,card) in items.iter().map(|c|(c["id"].as_str().unwrap_or_default(),c)){
-                                Card{key:"{version}-{cid}",card:card.clone(),thread:thread.clone()}
+                                Card{key:"{version}-{cid}",card:card.clone(),thread:card["thread"].as_str().unwrap_or(&thread).to_owned()}
                             }
                         }
                     }
@@ -157,6 +185,19 @@ fn label(a: &Value, k: &str) -> &'static str {
 
 #[component]
 fn Card(card: Value, thread: String) -> Element {
+    let title_thread = if card["thread"].is_string() {
+        let state = store();
+        let a = state.read();
+        Some(
+            a.threads
+                .iter()
+                .find(|t| t.session == thread)
+                .map(|t| t.name.clone())
+                .unwrap_or_else(|| "Fil associé".into()),
+        )
+    } else {
+        None
+    };
     let mut choice = use_signal(String::new);
     let mut reason = use_signal(String::new);
     let mut busy = use_signal(|| false);
@@ -193,6 +234,7 @@ fn Card(card: Value, thread: String) -> Element {
     let daily = info["scope"] == "jour" && selected.starts_with("plus");
     rsx! {
         div{class:"approvalBody",role:"group",aria_label:"Décision d’approbation",
+            if let Some(name)=title_thread{b{"{name}"}}
             small{"{title} · {risk}"}
             if card["double"]==true{b{"Action sensible · double confirmation"}}
             if card["kind"]=="effect_unknown"{b{"L’action a-t-elle déjà abouti ?"}}
@@ -234,11 +276,12 @@ fn Card(card: Value, thread: String) -> Element {
                         busy.set(true);
                         let request=params.clone();
                         spawn(async move{
-                            let result=actions::call(request).await;
+                            let result=request_card(request).await;
                             outcome.set(match result{
                                 Ok(v) if v["state"]=="denied"=>"Refus enregistré".into(),
                                 Ok(v) if v["state"]=="approved" && daily=>"Plafond relevé. Renvoie ta demande.".into(),
                                 Ok(v) if v["state"]=="approved"=>format!("Décision enregistrée · {text}"),
+                                Err(e)=>format!("{e} Actualise avant de réessayer."),
                                 _=>"Décision non confirmée. Actualise avant de réessayer.".into()
                             });
                             busy.set(false);
@@ -268,4 +311,12 @@ fn scope_shows_the_site_without_internal_operators() {
         scope(&json!([{"url":{"$origin":"https://example.org"}}])),
         "Site · https://example.org"
     );
+}
+
+#[test]
+fn online_approvals_are_independent_from_administration() {
+    assert!(unavailable(Some("mac")).is_none());
+    for state in [Some("catchup"), Some("offline"), Some("vps"), None] {
+        assert!(unavailable(state).is_some())
+    }
 }

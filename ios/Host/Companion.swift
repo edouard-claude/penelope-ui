@@ -215,13 +215,13 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
-      let read = ["ui.read","ui.deposit"].contains(packet["method"] as? String ?? "")
-      let command = read || packet["method"] as? String == "ui.command"
-      guard (controlling || command) && (route == .control || (read && route == .mac)) && !inCall else{
-        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'offline'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
+      let limited = ["ui.read","ui.deposit","ui.approvals","ui.decide"].contains(packet["method"] as? String ?? "")
+      let command = limited || packet["method"] as? String == "ui.command"
+      guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
+        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":"offline"],in:nil,in:.page,completionHandler:nil)
         return
       }
-      if command {commanding=true;consulting=read}
+      if command {commanding=true;consulting=limited}
       settings.request(packet) { [weak self] response in
         self?.web.callAsyncJavaScript("window.penelopeAdmin?.(id,response)",arguments:["id":id,"response":response],in:nil,in:.page,completionHandler:nil)
       }

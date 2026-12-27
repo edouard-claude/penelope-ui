@@ -27,6 +27,13 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
         return Ok(out["result"].take());
     }
     Err(match out["error"].as_str() {
+        Some("denied") if matches!(method, "ui.approvals" | "ui.decide") => {
+            "Mac connecté. Dans Pénélope Voix, active « Autoriser les décisions de l’iPhone »."
+        }
+        Some("stale") => "Demande déjà traitée, retirée ou expirée. Actualise la carte.",
+        Some("offline") if matches!(method, "ui.approvals" | "ui.decide") => {
+            "Liaison avec Pénélope Voix impossible. Vérifie l’accès iPhone sur le Mac."
+        }
         Some("denied") if method == "ui.deposit" => {
             "Dans Voix sur le Mac, active « Autoriser le dépôt de fichiers »."
         }

@@ -364,7 +364,50 @@ fn phone_read(p: &Value) -> Reply {
     }
     Ok(v)
 }
+// Le client ne choisit ni la méthode du moteur ni une session locale.
+// Le fil est résolu sur le Mac puis chaque demande est recoupée avec sa session.
+fn phone_approval(p: &Value, deciding: bool) -> Value {
+    let thread = p["thread"].as_str().unwrap_or_default();
+    let id = p["id"].as_str().unwrap_or_default();
+    let paired_list = !deciding && id.is_empty() && thread.is_empty() && p["scope"] == "paired";
+    if (!paired_list && thread.is_empty())
+        || ((deciding || !id.is_empty()) && !crate::approvals::valid(id))
+    {
+        return json!({"error":"refused"});
+    }
+    let mut params = json!({"name":"approvals","id":id,"thread":thread,"paired_list":paired_list});
+    if deciding {
+        if p["confirmed"] != true || !p["action"].is_string() {
+            return json!({"error":"refused"});
+        }
+        params["name"] = json!("approval_decide");
+        params["action"] = p["action"].clone();
+        params["reason"] = p["reason"].clone();
+        params["confirmed"] = json!(true);
+    }
+    match super::dispatch::run(params) {
+        Ok(v) => json!({"result":v}),
+        Err(super::dispatch::NO_SESSION) => json!({"error":"noSession"}),
+        Err("Demande absente, expirée ou déjà traitée.") => json!({"error":"stale"}),
+        Err(_) => json!({"error":"refused"}),
+    }
+}
+
 fn phone_request(mut packet: Value) -> Value {
+    if matches!(
+        packet["method"].as_str(),
+        Some("ui.approvals" | "ui.decide")
+    ) {
+        return phone_approval(&packet["params"], packet["method"] == "ui.decide");
+    }
+    if packet["method"] == "ui.command"
+        && matches!(
+            packet["params"]["name"].as_str(),
+            Some("approvals" | "approval_decide")
+        )
+    {
+        return json!({"error":"refused"});
+    }
     if packet["method"] == "ui.deposit" {
         return match super::deposit::run(&packet["params"]) {
             Ok(v) => json!({"result":v}),
@@ -510,4 +553,20 @@ fn masked_maps() {
     let mut params = json!({"patch":{"env":{"OLD":"•••","NEW":"new"}}});
     restore_maps(&mut params, &json!({"env":{"OLD":"old"}}));
     assert_eq!(params["patch"]["env"], json!({"OLD":"old","NEW":"new"}));
+}
+
+#[test]
+fn phone_approvals_require_a_bound_thread() {
+    for packet in [
+        json!({"method":"ui.approvals","params":{"id":""}}),
+        json!({"method":"ui.decide","params":{"thread":"ui-main","id":"","confirmed":true}}),
+        json!({"method":"ui.decide","params":{"thread":"ui-main","id":"a_01234567890123456789012345","action":"once"}}),
+        json!({"method":"ui.command","params":{"name":"approval_decide"}}),
+    ] {
+        assert_eq!(phone_request(packet)["error"], "refused");
+    }
+    assert_eq!(
+        phone_request(json!({"method":"ui.approvals","params":{"thread":"../config"}}))["error"],
+        "noSession"
+    );
 }
