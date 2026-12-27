@@ -230,9 +230,9 @@ pub fn ChatView() -> Element {
                 }
                 div { class: "message",
                     if let Some((prefix,id))=p.approval.as_deref().map(|id|("",id)).or_else(||crate::approvals::hint(&p.answer,&p.via)){
-                        span{"{prefix}"}
+                        if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
                         for item in [id]{crate::approvals::Inbox{key:"{d.session}-{item}",id:item.to_string(),thread:d.session.clone(),preview:crate::approvals::preview(&p.answer)}}
-                    }else{"{p.answer}"}
+                    }else{crate::markdown::Answer{text:p.answer.clone()}}
                     if let Some(w) = &p.widget {
                         widgets::Preview { widget: w.clone() }
                         button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.widget=w.clone();x.nav(Widgets)}},"Ouvrir dans Widgets"}

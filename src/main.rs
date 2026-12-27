@@ -9,6 +9,7 @@ mod conversations;
 mod editor;
 mod execution;
 mod live;
+mod markdown;
 mod mobile;
 mod model;
 mod owner;

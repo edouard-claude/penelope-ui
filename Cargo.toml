@@ -15,6 +15,8 @@ web = ["dioxus/web", "dep:gloo-timers"]
 desktop = ["dioxus/desktop", "dep:tokio","dep:reqwest"]
 
 [dependencies]
+# Analyse CommonMark et rendu HTML filtré commun aux deux clients.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Catalogue public OpenRouter, sans cookies ni identifiants.
 reqwest = {version="0.12",default-features=false,features=["rustls-tls"],optional=true}
 # Identifiants stables des opérations hors connexion.
