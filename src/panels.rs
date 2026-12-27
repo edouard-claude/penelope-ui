@@ -231,6 +231,12 @@ pub fn ChatView() -> Element {
                         if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
                         for item in [id]{crate::approvals::Inbox{key:"{d.session}-{item}",id:item.to_string(),thread:d.session.clone(),preview:crate::approvals::preview(&p.answer)}}
                     }else{crate::markdown::Answer{text:p.answer.clone()}}
+                    if p.expired {
+                        button{class:"outline",disabled:!d.draft.is_empty(),onclick:{
+                            let text=p.question.clone();
+                            move |_|{let mut a=s.write();if a.threads[i].draft.is_empty(){a.threads[i].draft=text.clone();}}
+                        },"Reprendre dans le brouillon"}
+                    }
                     if let Some(w) = &p.widget {
                         widgets::Preview { widget: w.clone() }
                         button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.nav(Widgets);x.widget_focus=w.key()}},"Ouvrir dans Widgets"}

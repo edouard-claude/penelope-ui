@@ -22,7 +22,7 @@ Pour une distribution macOS, définir `PENELOPE_MAC_SIGN_IDENTITY` avec une iden
 
 ## Limites de l’appairage actuel
 
-La biométrie conditionne le départ de l’appel dans l’application iOS. Le Mac contrôle séparément le droit à la voix, mais ne reçoit pas de preuve matérielle de la biométrie. Une signature par décision avec une clé Secure Enclave dédiée demanderait un nouveau protocole de défi et une migration de l’association existante.
+La biométrie conditionne le départ de l’appel dans l’application iOS. Le Mac contrôle séparément le droit à la voix, mais ne reçoit pas de preuve matérielle de la biométrie. Pour les décisions en v2, le Mac vérifie la signature de la requête et d’un défi unique valable 20 secondes. L’application utilise une clé Secure Enclave protégée par biométrie. Le Mac ne dispose pas d’attestation matérielle distante. Réappairer les appareils v1 pour activer cette protection.
 
 Les nouveaux QR v2 associent au secret une clé publique Ed25519 du Mac, propre à cette association. Le téléphone vérifie chaque message de signalisation du Mac, y compris lors des reconnexions. Les signatures lient la phase, le défi, l’appel et les données transmises. Au premier appairage, comparer les six chiffres sur les deux écrans avant de confirmer sur le Mac. Le code dépend du défi et des identités, y compris la clé de décision si disponible. Si les codes diffèrent, arrêter et générer un autre QR. Ne jamais partager le QR.
 

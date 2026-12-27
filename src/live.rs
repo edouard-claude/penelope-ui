@@ -116,12 +116,11 @@ pub fn Activity(rules: bool) -> Element {
     let s = store();
     let a = s.read();
     let data = a.runtime("snapshot");
-    let receipt = a.runtime("receipt");
     let key = if rules { "rules" } else { "runs" };
     let items = data[key].as_array().cloned().unwrap_or_default();
     rsx! {
         section{class:"real-list",
-            div{class:"row",b{"Sur le Mac"} span{class:"grow"} small{{receipt["text"].as_str().unwrap_or_default()}}}
+            div{class:"row",b{"Sur le Mac"}}
             if items.is_empty(){small{if data.is_null(){"En attente du Mac"}else{"Aucune activité partagée"}}}
             for row in items{
                 Job{row:row.clone(),rules}

@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: edouard-claude/penelope
-          ref: 5f67ae6b5f4f0b53cc9dc6cac387d74ed5387656
+          ref: 0e0aa3a88ee03eba723e5d21a190139fe4a4f365
           path: penelope
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: edouard-claude/penelope-relay
-          ref: 426b23ca6907e6ef83d3a49440ee421767b76b59
+          ref: b387036ddec33caddefd8a8c5c44d4b515545437
           path: penelope-relay
           persist-credentials: false
       - name: Préparer Rust stable
