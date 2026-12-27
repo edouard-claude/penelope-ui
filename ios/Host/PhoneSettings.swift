@@ -6,6 +6,7 @@ import UIKit
 final class PhoneSettings {
   private var link: RemoteLink?
   private var pending: Data?
+  private var decision: (rpc: Data, blob: Data)?
   private var ready = false
   private var buffer = Data()
   private var callback: (([String:Any])->Void)?
@@ -36,6 +37,7 @@ final class PhoneSettings {
     let reply = callback
     callback = nil
     pending = nil
+    decision = nil
     buffer = Data()
     reply?(response)
   }
@@ -67,7 +69,21 @@ final class PhoneSettings {
     }
     biometricReason = method.biometricReason
     consulting = method.limited
-    pending = data
+    if method == .decide && (pair.macPublic != nil || pair.decisionPin != nil) {
+      guard let blob = pair.decisionBlob, pair.decisionPin != nil,
+        let challenge = try? JSONSerialization.data(withJSONObject: ["method": DecisionProof.challenge])
+      else { reply(["error": "pair"]); return }
+      if let fields = packet["params"] as? [String: Any],
+        let action = fields["action"] as? String, let id = fields["id"] as? String,
+        (action + id).utf8.allSatisfy({ (33...126).contains($0) })
+      {
+        biometricReason += " · \(action.prefix(32)) · \(id.suffix(8))"
+      }
+      decision = (data, blob)
+      pending = challenge + Data([10])
+    } else {
+      pending = data
+    }
     callback = reply
     generation = UUID()
     let current = generation
@@ -87,6 +103,11 @@ final class PhoneSettings {
     let current=generation
     Task { @MainActor in
       guard callback != nil, current == generation, ready, pending != nil, auth == nil else {return}
+      // Send only a request for a nonce. The RPC stays on the phone until Face ID succeeds.
+      if decision != nil {
+        flush()
+        return
+      }
       if transfer != nil ? approvedTransfer != transfer : (consulting || Date() >= authorizedUntil) {
         let context=LAContext()
         auth=context
@@ -99,6 +120,34 @@ final class PhoneSettings {
         if !consulting {authorizedUntil=Date().addingTimeInterval(180)}
       }
       guard current == generation else{return}
+      flush()
+    }
+  }
+
+  private func answerChallenge(_ result: [String: Any]) {
+    guard let decision, let challenge = result["challenge"] as? String,
+      Data(base64Encoded: challenge)?.count == 32, UIApplication.shared.applicationState == .active
+    else {
+      finish(["error": result["error"] as? String ?? "refused"])
+      return
+    }
+    self.decision = nil
+    buffer = Data()
+    let current = generation
+    let context = LAContext()
+    auth = context
+    Task { @MainActor in
+      defer { context.invalidate() }
+      guard generation == current else { return }
+      let accepted = try? await context.evaluatePolicy(
+        .deviceOwnerAuthenticationWithBiometrics, localizedReason: biometricReason)
+      guard generation == current else { return }
+      auth = nil
+      guard accepted == true, ready,
+        let signed = try? DecisionProof.sign(
+          rpc: decision.rpc, challenge: challenge, blob: decision.blob, context: context)
+      else { fail("auth"); return }
+      pending = signed
       flush()
     }
   }
@@ -124,13 +173,17 @@ final class PhoneSettings {
       self.fail("offline")
     }
     remote.input={ [weak self,weak remote] data in
-      guard let self,let remote,self.link === remote,self.callback != nil,self.pending == nil else{return}
+      guard let self,let remote,self.link === remote,self.callback != nil,self.pending == nil,self.auth == nil else{return}
       self.buffer.append(data)
       guard self.buffer.count <= 2097153 else {self.fail("timeout");return}
       guard self.buffer.last == 10 else{return}
       guard let result=try? JSONSerialization.jsonObject(with:self.buffer) as? [String:Any]
       else {self.fail("timeout");return}
-      self.finish(result)
+      if self.decision != nil {
+        self.answerChallenge(result)
+      } else {
+        self.finish(result)
+      }
     }
     remote.start()
     DispatchQueue.main.asyncAfter(deadline:.now()+10){[weak self,weak remote] in

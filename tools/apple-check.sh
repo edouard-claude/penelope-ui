@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+./tools/decision-test/check.sh
 ./tools/rtc.sh
 lib="$PWD/target/rtc/WebRTC.xcframework"
 rtc="$lib/macos-x86_64_arm64"

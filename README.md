@@ -26,6 +26,10 @@ Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claud
 
 Les cartes d’approbation affichent les choix autorisés par le moteur. La consultation sur iPhone démarre sur demande. Chaque décision nécessite sa propre authentification.
 
+Les nouveaux appairages v2 utilisent une clé de signature du Secure Enclave de l’iPhone. Après validation biométrique, l’iPhone signe la demande complète et un défi du Mac valable 20 secondes et utilisable une seule fois. Le Mac vérifie la signature avec la clé publique associée. Cette vérification ne constitue pas une attestation matérielle distante. Sans clé, les décisions v2 restent bloquées.
+
+Les associations v1 conservent la vérification biométrique locale. Pour migrer, mets à jour les deux applications, révoque l’association sur le Mac puis scanne le nouveau QR et compare le code sur les deux appareils avant de confirmer. Recommence cet appairage après un changement des données biométriques ou si la biométrie était indisponible à l’association.
+
 ## Suivre le contexte du chat
 
 L’anneau près du sélecteur de modèle indique la part de la fenêtre utilisée au dernier appel. Il passe à l’orange à 75 % puis au rouge à 90 %. Le signe ≈ indique une capacité estimée. Un anneau pointillé indique qu’aucune mesure n’est disponible. Pour les anciens fils, ouvre le détail du contexte sur le Mac.

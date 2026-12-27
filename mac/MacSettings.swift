@@ -6,7 +6,13 @@ final class MacSettings {
   private var buffer = Data()
   private var busy = false
   private var blocked = false
-  init(_ link: RemoteLink) { self.link = link }
+  private var gate: DecisionGate
+
+  init(_ link: RemoteLink) {
+    self.link = link
+    let pair = link.decisionPair
+    gate = DecisionGate(legacy: pair.macPublic == nil, pin: pair.decisionPin)
+  }
   func receive(_ data: Data, allowed: Bool, reads: Bool = false, deposits: Bool = false, decisions: Bool = false, mcp: Bool = false) {
     guard !blocked else { return }
     guard !busy, buffer.count + data.count <= 262145 else {
@@ -19,8 +25,21 @@ final class MacSettings {
     buffer = Data()
     // Ces droits viennent uniquement des commandes locales de Pénélope Voix.
     let grants=["settings":allowed,"reads":reads,"deposits":deposits,"decisions":decisions,"mcp":mcp]
-    guard let packet = try? JSONSerialization.jsonObject(with:raw) as? [String:Any],
-          let request = try? JSONSerialization.data(withJSONObject:["packet":packet,"grants":grants]) else {
+    guard let incoming = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] else {
+      link?.send(Data("{\"error\":\"refused\"}\n".utf8))
+      return
+    }
+    let packet: [String: Any]
+    switch gate.receive(incoming, granted: decisions) {
+    case .reply(let response):
+      if let bytes = try? JSONSerialization.data(withJSONObject: response) {
+        link?.send(bytes + Data([10]))
+      }
+      return
+    case .forward(let verified):
+      packet = verified
+    }
+    guard let request = try? JSONSerialization.data(withJSONObject:["packet":packet,"grants":grants]) else {
       link?.send(Data("{\"error\":\"refused\"}\n".utf8))
       return
     }
