@@ -6,6 +6,36 @@ fn entries() -> Vec<Entry> {
     serde_json::from_str(include_str!("../assets/commands.json")).expect("catalogue de commandes")
 }
 mod intent;
+mod results;
+const ALIASES: &[(&str, &str)] = &[
+    ("contexte", "context"),
+    ("statut", "status"),
+    ("état", "status"),
+    ("etat", "status"),
+    ("titre", "title"),
+    ("aide", "help"),
+    ("modèles", "models"),
+    ("modeles", "models"),
+    ("modèle", "model"),
+    ("modele", "model"),
+    ("consommation", "usage"),
+    ("approbations", "approvals"),
+    ("diagnostic", "doctor"),
+    ("workflows", "wf"),
+    ("rappel", "recall"),
+];
+fn canonical(key: &str) -> &str {
+    ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == key)
+        .map_or(key, |(_, cmd)| cmd)
+}
+fn matches_prefix(name: &str, prefix: &str) -> bool {
+    name.starts_with(prefix)
+        || ALIASES
+            .iter()
+            .any(|(alias, cmd)| *cmd == name && alias.starts_with(prefix))
+}
 use intent::{Intent, plan};
 #[derive(Clone, PartialEq)]
 pub(super) struct Request {
@@ -124,8 +154,8 @@ pub fn intercept(a: &mut State, line: &str) -> bool {
         return false;
     };
     let (key, arg) = raw.split_once(char::is_whitespace).unwrap_or((raw, ""));
-    let normalized = key.to_ascii_lowercase();
-    let key = normalized.as_str();
+    let normalized = key.to_lowercase();
+    let key = canonical(&normalized);
     if entries().iter().any(|e| e[0] == key) {
         select(
             a,
@@ -142,7 +172,10 @@ pub fn intercept(a: &mut State, line: &str) -> bool {
             },
         );
     } else {
-        a.query = Some(format!("/{key}"));
+        a.query = None;
+        a.command = None;
+        a.error = "Commande inconnue. Corrige le nom ou utilise /help.".into();
+        a.threads[a.ti].draft = line.into();
         a.drawer = 0;
     }
     true
@@ -156,6 +189,7 @@ pub fn Choices(query: String) -> Element {
         .iter()
         .filter(|e| {
             e[0].contains(needle)
+                || matches_prefix(&e[0], needle)
                 || (!query.starts_with('/') && e[1..3].join(" ").to_lowercase().contains(needle))
         })
         .collect::<Vec<_>>();
@@ -197,6 +231,31 @@ pub fn controls(a: &State) -> bool {
     !cfg!(feature = "apple-shell")
         || (a.link.presence["state"] == "mac" && a.link.presence["control"] == true)
 }
+#[cfg(any(feature = "apple-shell", all(feature = "desktop", unix)))]
+pub(super) fn limited_read(name: &str, arg: &str) -> bool {
+    match name {
+        "context" | "status" | "mode" | "quiet" => arg.is_empty(),
+        "budget" => matches!(arg, "" | "session"),
+        "usage" => matches!(
+            arg,
+            "" | "turn"
+                | "turns"
+                | "tours"
+                | "day"
+                | "jours"
+                | "model"
+                | "models"
+                | "modèles"
+                | "modeles"
+                | "session"
+                | "sessions"
+                | "role"
+                | "roles"
+                | "rôles"
+        ),
+        _ => false,
+    }
+}
 const OFFLINE: &str = "Contrôle du Mac indisponible. Dans Voix sur le Mac, active l’accès iPhone et autorise les réglages.";
 #[component]
 pub(super) fn ReplyCard(req: Request) -> Element {
@@ -207,8 +266,13 @@ pub(super) fn ReplyCard(req: Request) -> Element {
     let key = req.key.clone();
     let enabled = controls(&s.peek());
     #[cfg(feature = "apple-shell")]
+    let limited =
+        !enabled && s.peek().link.presence["state"] == "mac" && limited_read(&key, &req.input);
+    #[cfg(not(feature = "apple-shell"))]
+    let limited = false;
+    #[cfg(feature = "apple-shell")]
     use_drop(move || {
-        if enabled && !*preferences.peek() {
+        if (enabled || limited) && !*preferences.peek() {
             let _ =
                 document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
         }
@@ -216,7 +280,7 @@ pub(super) fn ReplyCard(req: Request) -> Element {
     use_future(move || {
         let req = req.clone();
         async move {
-            if !enabled {
+            if !enabled && !limited {
                 result.set(Some(Err(OFFLINE)));
                 return;
             }
@@ -232,7 +296,15 @@ pub(super) fn ReplyCard(req: Request) -> Element {
                 s.write().command = None;
                 return;
             }
-            let reply = call(json!({"name":req.key,"input":req.input,"thread":req.thread})).await;
+            let packet = json!({"name":req.key,"input":req.input,"thread":req.thread});
+            #[cfg(feature = "apple-shell")]
+            let reply = if limited {
+                settings::rpc::call("ui.read", packet).await
+            } else {
+                call(packet).await
+            };
+            #[cfg(not(feature = "apple-shell"))]
+            let reply = call(packet).await;
             if s.peek().command.as_ref().is_none_or(|r| r.id != req.id) {
                 return;
             }
@@ -265,8 +337,13 @@ pub(super) fn ReplyCard(req: Request) -> Element {
             div{class:"row",strong{class:"grow","/{key}"}Btn{icon:"x",tip:"Masquer le résultat",onclick:move |_|s.write().command=None}}
             match &*result.read(){
                 None=>rsx!{small{"Connexion au Mac…"}},
-                Some(Err(e))=>rsx!{p{class:"warn","{e}"}},
-                Some(Ok(v))=>rsx!{tools::Results{value:v.clone()}},
+                Some(Err(e))=>rsx!{p{class:"warn","{e}"}
+                    if *e==OFFLINE {button{onclick:move |_|{
+                        let mut state=s.write();
+                        if let Some(r)=state.command.take(){select(&mut state,&r.key,&r.input)}
+                    },"Vérifier l’accès"}}
+                },
+                Some(Ok(v))=>results::render(&key,v),
             }
         }
     }
@@ -380,6 +457,18 @@ mod tests {
         assert!(intercept(&mut state, "/secret service dummy"));
         assert_eq!(state.command.as_ref().unwrap().input, "");
         assert!(intercept(&mut state, "/inconnue"));
+        assert!(state.query.is_none());
+        assert_eq!(state.threads[state.ti].draft, "/inconnue");
+        for (alias, name) in ALIASES {
+            assert!(entries().iter().any(|e| e[0] == *name));
+            assert!(matches_prefix(name, alias));
+        }
+        for line in ["/contexte", "/CONTEXT ", "/Contexte"] {
+            state.threads[state.ti].draft = line.into();
+            state.send(false);
+            assert_eq!(state.command.as_ref().unwrap().key, "context");
+            assert!(state.query.is_none() && state.modal.is_none());
+        }
         assert!(!intercept(&mut state, "ok"));
     }
     #[test]
@@ -413,7 +502,7 @@ pub fn Suggestions() -> Element {
     };
     let hits = all
         .iter()
-        .filter(|e| e[0].starts_with(&key))
+        .filter(|e| matches_prefix(&e[0], &key))
         .collect::<Vec<_>>();
     rsx! {
         if !hits.is_empty(){

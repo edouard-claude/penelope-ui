@@ -284,7 +284,79 @@ fn subset(value: &mut Value, fields: &[&str]) {
         obj.retain(|key, _| fields.contains(&key.as_str()));
     }
 }
+// Reconstituer la requête pour ne jamais relayer de champs de contrôle du client.
+fn phone_read(p: &Value) -> Reply {
+    let name = p["name"].as_str().unwrap_or("");
+    let arg = p["input"].as_str().ok_or("refused")?;
+    if !crate::actions::limited_read(name, arg) {
+        return Err("refused");
+    }
+    let mut v = super::dispatch::run(json!({"name":name,"input":arg,"thread":p["thread"]}))?;
+    match name {
+        "status" => subset(
+            &mut v,
+            &[
+                "version",
+                "sessions_active",
+                "runs_active",
+                "approvals_pending",
+                "turns_queued",
+                "mcp_ready",
+                "spent_today_usd",
+            ],
+        ),
+        "context" => {
+            subset(
+                &mut v,
+                &[
+                    "window",
+                    "window_known",
+                    "last",
+                    "compactions",
+                    "totals",
+                    "tiles",
+                ],
+            );
+            subset(&mut v["last"], &["model", "prompt", "cached"]);
+            subset(&mut v["totals"], &["calls"]);
+            for tile in v["tiles"].as_array_mut().into_iter().flatten() {
+                subset(tile, &["label", "tokens"])
+            }
+        }
+        "usage" => {
+            for row in v.as_array_mut().ok_or("refused")? {
+                subset(row, &["calls", "tokens", "costUsd", "label"]);
+                if !matches!(
+                    arg,
+                    "model"
+                        | "models"
+                        | "modèles"
+                        | "modeles"
+                        | "day"
+                        | "jours"
+                        | "role"
+                        | "roles"
+                        | "rôles"
+                ) {
+                    row["label"] = json!("Consommation")
+                }
+            }
+        }
+        "budget" => subset(&mut v, &["limit_usd", "spent_usd"]),
+        "mode" => subset(&mut v, &["mode", "label"]),
+        "quiet" => subset(&mut v, &["quiet_hours"]),
+        _ => return Err("refused"),
+    }
+    Ok(v)
+}
 fn phone_request(mut packet: Value) -> Value {
+    if packet["method"] == "ui.read" {
+        return match phone_read(&packet["params"]) {
+            Ok(v) => json!({"result":v}),
+            Err(super::dispatch::NO_SESSION) => json!({"error":"noSession"}),
+            Err(_) => json!({"error":"refused"}),
+        };
+    }
     let method = packet["method"].take();
     let method = method.as_str().unwrap_or_default();
     if !allowed(method) || !packet["params"].is_object() {
@@ -373,6 +445,7 @@ fn phone_request(mut packet: Value) -> Value {
             json!({"result":data})
         }
         Err(e) if e.contains("Telegram") => json!({"error":"owner"}),
+        Err(super::dispatch::NO_SESSION) => json!({"error":"noSession"}),
         Err(_) => json!({"error":"refused"}),
     }
 }

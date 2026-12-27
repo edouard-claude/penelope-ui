@@ -13,9 +13,9 @@ host.status={_ in if !started{started=true;phone.testStart(relay:true)}}
 host.error={print($0);exit(1)}
 phone.error=host.error
 host.up={precondition(host.settings);admin=MacSettings(host)}
-host.input={admin?.receive($0,allowed:phase>0)}
-func send(_ method:String){
-  let packet=try! JSONSerialization.data(withJSONObject:["method":method,"params":[:]])
+host.input={admin?.receive($0,allowed:(1...3).contains(phase),reads:phase>=4)}
+func send(_ method:String,_ name:String="",_ input:String=""){
+  let packet=try! JSONSerialization.data(withJSONObject:["method":method,"params":["thread":"ui-main","name":name,"input":input]])
   phone.send(packet+Data([10]))
 }
 phone.up={send("status")}
@@ -28,7 +28,16 @@ phone.input={data in
   case 0:precondition(response["error"] as? String=="denied");phase=1;send("status")
   case 1:precondition((response["result"] as? [String:Any])?["version"] != nil);phase=2;send("config.get")
   case 2:precondition((response["result"] as? [String:Any])?["voice"] != nil);phase=3;send("unsupported")
-  default:precondition(response["error"] as? String=="refused");print("OK · TURN, refus, statut, configuration, filtre RPC");exit(0)
+  case 3:precondition(response["error"] as? String=="refused");phase=4;send("ui.command","status")
+  case 4:precondition(response["error"] as? String=="denied");phase=5;send("ui.read","mode","auto")
+  case 5:precondition(response["error"] as? String=="refused");phase=6;send("ui.read","status")
+  case 6:precondition((response["result"] as? [String:Any])?["version"] != nil);phase=7;send("ui.read","context")
+  default:
+    if let context=response["result"] as? [String:Any] {
+      precondition(context["session"] == nil && context["text"] == nil && context["window_known"] != nil)
+      print("OK · contexte réel filtré")
+    } else { precondition(response["error"] as? String == "noSession") }
+    print("OK · TURN, refus, statut, configuration, lecture seule");exit(0)
   }
 }
 host.testStart(relay:true)

@@ -92,6 +92,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   @Published var showVoice = false
   @Published var controlling = false
   var inCall = false
+  private var consulting = false
   private(set) var commanding = false
   let settings = PhoneSettings()
   @Published var route:HostRoute = .checking
@@ -99,7 +100,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   private func transition(_ next:HostRoute){
     expiry?.cancel()
     if route != next{ route=next }
-    if next != .control && (controlling || commanding){
+    if next != .control && (controlling || (commanding && !(consulting && next == .mac))){
       endSettings()
       error=next.caption
     }
@@ -214,12 +215,13 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
-      let command = packet["method"] as? String == "ui.command"
-      guard (controlling || command) && route == .control && !inCall else{
+      let read = packet["method"] as? String == "ui.read"
+      let command = read || packet["method"] as? String == "ui.command"
+      guard (controlling || command) && (route == .control || (read && route == .mac)) && !inCall else{
         web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'offline'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
         return
       }
-      if command {commanding=true}
+      if command {commanding=true;consulting=read}
       settings.request(packet) { [weak self] response in
         self?.web.callAsyncJavaScript("window.penelopeAdmin?.(id,response)",arguments:["id":id,"response":response],in:nil,in:.page,completionHandler:nil)
       }

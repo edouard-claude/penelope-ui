@@ -65,8 +65,9 @@ fn linked_thread(id: &str) -> Reply {
         .ok_or(missing)?;
     Ok(json!({"thread":key,"title":row["title"]}))
 }
+pub(super) const NO_SESSION: &str = "Ce fil n’a pas encore de session sur le Mac.";
 fn session_for(thread: &str, create: bool) -> Result<String, &'static str> {
-    let absent = "Ce fil n’a pas encore de session sur le Mac.";
+    let absent = NO_SESSION;
     if thread != "ui-main"
         && !thread
             .strip_prefix("ui-")
@@ -100,10 +101,11 @@ pub fn run(p: Value) -> Reply {
     let sid = || {
         session_for(
             p["thread"].as_str().unwrap_or_default(),
-            matches!(
-                name,
-                "retiens" | "mien" | "title" | "note" | "mode" | "projet" | "budget" | "mission"
-            ),
+            matches!(name, "retiens" | "mien" | "title" | "note")
+                || (p["confirmed"] == true
+                    && crate::actions::requires_confirmation(name, arg)
+                    && matches!(name, "mode" | "projet" | "budget" | "mission")
+                    && arg != "stop"),
         )
     };
     let bad = "Paramètre absent ou invalide.";
@@ -574,10 +576,18 @@ fn disposable_slash() {
     let command = |name: &str, arg: &str, confirmed: bool| {
         run(json!({"name":name,"input":arg,"thread":thread,"confirmed":confirmed}))
     };
+    for name in ["context", "mode", "budget", "projet", "mission"] {
+        assert!(command(name, "", false).is_err());
+        assert!(session(&thread).is_err());
+    }
     let title = command("title", "Voyage au Japon", false).unwrap();
     assert_eq!(title["title"], "Voyage au Japon");
     let id = session(&thread).unwrap();
     assert_eq!(id, title["session"]);
+    let ctx = command("context", "", false).unwrap();
+    assert_eq!(ctx["session"], id);
+    assert!(ctx["totals"]["calls"].is_number());
+    assert!(command("status", "", false).unwrap()["version"].is_string());
     assert_eq!(command("switch", &id, false).unwrap()["thread"], thread);
     let fork = command("fork", "Autre fil", true).unwrap();
     let child = session(fork["thread"].as_str().unwrap()).unwrap();

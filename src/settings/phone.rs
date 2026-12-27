@@ -28,6 +28,12 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
     }
     Err(match out["error"].as_str() {
         Some("pair") => "Associe d’abord ton iPhone dans Chat → Voix.",
+        Some("noSession") => {
+            "Aucun échange sur le Mac pour ce fil. Envoie un message quand le Mac est actif."
+        }
+        Some("denied") if method == "ui.read" => {
+            "Dans Voix sur le Mac, active « Autoriser les consultations » pour cet iPhone."
+        }
         Some("denied") => "Sur le Mac, autorise les réglages de cet iPhone dans Pénélope · Voix.",
         Some("auth") => "Authentification requise sur l’iPhone.",
         Some("voice") => "Termine la conversation vocale avant de piloter le Mac.",

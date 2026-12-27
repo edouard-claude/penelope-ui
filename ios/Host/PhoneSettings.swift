@@ -11,6 +11,7 @@ final class PhoneSettings {
   private var callback: (([String:Any])->Void)?
   private var generation = UUID()
   private var auth: LAContext?
+  private var consulting = false
   private var authorizedUntil = Date.distantPast
 
   func close() {
@@ -46,6 +47,7 @@ final class PhoneSettings {
       reply(["error":"pair"]);return
     }
     data.append(10)
+    consulting = packet["method"] as? String == "ui.read"
     pending = data
     callback = reply
     generation = UUID()
@@ -66,15 +68,15 @@ final class PhoneSettings {
     let current=generation
     Task { @MainActor in
       guard callback != nil, current == generation,ready else{return}
-      if Date() >= authorizedUntil {
+      if consulting || Date() >= authorizedUntil {
         let context=LAContext()
         auth=context
-        let accepted = try? await context.evaluatePolicy(.deviceOwnerAuthentication,
-          localizedReason:"Accéder aux réglages de Pénélope sur le Mac")
+        let accepted = try? await context.evaluatePolicy(consulting ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication,
+          localizedReason:consulting ? "Consulter Pénélope sur le Mac" : "Accéder aux réglages de Pénélope sur le Mac")
         guard current == generation else{return}
         auth=nil
         guard accepted == true else {fail("auth");return}
-        authorizedUntil=Date().addingTimeInterval(180)
+        if !consulting {authorizedUntil=Date().addingTimeInterval(180)}
       }
       guard current == generation else{return}
       flush()

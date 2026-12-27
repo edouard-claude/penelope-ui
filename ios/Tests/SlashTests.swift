@@ -20,12 +20,16 @@ final class SlashTests: XCTestCase {
     app.buttons["Envoyer"].firstMatch.tap()
     XCTAssertTrue(app.staticTexts["Voyage au Japon"].firstMatch.waitForExistence(timeout: 6))
     XCTAssertFalse(app.buttons["Continuer"].exists)
-    input.tap()
-    input.typeText("/status")
-    app.buttons["Envoyer"].firstMatch.tap()
-    let hide = app.buttons["Masquer le résultat"].firstMatch
-    XCTAssertTrue(hide.waitForExistence(timeout: 6))
-    hide.tap()
+    for name in ["/status","/contexte","/context","/usage turn","/mode","/budget"] {
+      input.tap()
+      input.typeText(name)
+      app.buttons["Envoyer"].firstMatch.tap()
+      let hide = app.buttons["Masquer le résultat"].firstMatch
+      XCTAssertTrue(hide.waitForExistence(timeout: 6))
+      XCTAssertFalse(app.buttons["Continuer"].exists)
+      XCTAssertTrue(app.buttons["Vérifier l’accès"].firstMatch.waitForExistence(timeout: 5))
+      hide.tap()
+    }
     app.buttons["Fils et navigation"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Ouvrir le fil Voyage au Japon"].firstMatch.waitForExistence(timeout: 6))
   }

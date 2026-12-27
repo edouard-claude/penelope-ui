@@ -46,6 +46,8 @@ struct VoiceApp: App {
         }
         if voice.active {
           if voice.paired {
+            Toggle("Autoriser les consultations",isOn:$voice.readsEnabled)
+            Text("Contexte, statut, consommation, budget, mode et heures silencieuses. Lecture seule jusqu’à l’arrêt de l’accès.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser les réglages de l’iPhone",isOn:$voice.adminEnabled)
             Text("Jusqu’à l’arrêt de l’accès. Autorise la gestion des secrets, des modèles et l’exécution de serveurs MCP sur ce Mac.").font(.caption).foregroundStyle(.secondary)
           }

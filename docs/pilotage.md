@@ -24,7 +24,9 @@ La recherche et la saisie de / dans le chat donnent accès au catalogue. Les com
 
 Seules les commandes de Pénélope sont régénérées avec `python3 tools/catalog.py`. Chaque client interroge directement `https://openrouter.ai/api/v1/models` sans clé ni contenu du fil. Il conserve les modèles texte compatibles et leurs tarifs par million de tokens dans un cache local de l’application. Le catalogue est actualisé au bout d’une heure pendant l’utilisation, ou sur demande dans le sélecteur. Après un échec, le dernier catalogue valide reste accessible et une nouvelle tentative intervient après cinq minutes. Les prix de l’API publique OpenRouter sont indicatifs. La présence d’un modèle dans ce catalogue ne garantit pas son accès pour un compte donné.
 
-Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Sur iPhone, les appels au moteur exigent le contrôle autorisé du Mac.
+Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Un nom inconnu reste modifiable. Les alias français comme `/contexte`, `/statut` et `/titre` suivent les mêmes règles que leurs commandes d’origine.
+
+Sur le Mac, dans **Voix**, coche **Autoriser les consultations** pour lire depuis l’iPhone appairé le contexte, le statut, la consommation, le budget, le mode et les heures silencieuses. Cette option est désactivée au démarrage et s’arrête avec l’accès. L’application demande une validation biométrique pour chaque consultation limitée. Le Mac vérifie les commandes et filtre les données renvoyées. Les autres appels au moteur nécessitent **Autoriser les réglages de l’iPhone**. Un fil sans session Mac ne produit aucune statistique de contexte.
 
 ## Référence mobile et bureau
 
