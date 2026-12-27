@@ -308,6 +308,8 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
         #endif
       }
     }
+    // Xcode 26 ne connaît pas les types du nouveau tap audio.
+    #if compiler(>=6.4)
     if #available(macOS 27, iOS 27, *) {
       try mic.installAudioTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in
         convert(AVAudioPCMBuffer(copying: buffer))
@@ -315,6 +317,9 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     } else {
       mic.installTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in convert(buffer) }
     }
+    #else
+    mic.installTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in convert(buffer) }
+    #endif
     try graph.start()
     observe(.AVAudioEngineConfigurationChange, object: graph)
     #if os(iOS)
