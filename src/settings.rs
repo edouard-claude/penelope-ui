@@ -89,8 +89,12 @@ fn invoke(mut ui: Ui, method: &'static str, params: Value) {
                     msg(
                         ui,
                         &format!(
-                            "Connexion réussie · {} outils · {} ms",
-                            value["tools"], value["ms"]
+                            "Connexion réussie · {} outils · {}",
+                            value["tools"],
+                            value["ms"]
+                                .as_u64()
+                                .map(crate::metrics::duration)
+                                .unwrap_or_else(|| "…".into())
                         ),
                         false,
                     )
@@ -299,7 +303,7 @@ fn List() -> Element {
             },
             7=>rsx!{
                 if rows(d).is_empty(){p{"Aucune consommation."}}
-                for item in rows(d){div{class:"entry row",span{class:"grow",{string(&item["label"])}}small{{format!("{} appels · {} tokens",item["calls"],item["tokens"])}} strong{{format!("{:.4} $",item["costUsd"].as_f64().unwrap_or_default())}}}}
+                for item in rows(d){div{class:"entry row",span{class:"grow",{string(&item["label"])}}small{{format!("{} appels · {} tokens",item["calls"],crate::metrics::tokens(&item["tokens"]))}} strong{{format!("{:.4} $",item["costUsd"].as_f64().unwrap_or_default())}}}}
             },
             _=>rsx!{for k in ["version","uptime_s","config_generation","sessions_active","runs_active"]{Info{label:k,value:d[k].clone()}}},
         }
@@ -312,13 +316,13 @@ fn Info(label: &'static str, value: Value) -> Element {
         "files" => "Fichiers",
         "issues" => "Points à vérifier",
         "version" => "Version",
-        "uptime_s" => "Durée de fonctionnement (s)",
+        "uptime_s" => "Durée de fonctionnement",
         "config_generation" => "Révision de la configuration",
         "sessions_active" => "Sessions actives",
         "runs_active" => "Exécutions en cours",
         _ => label,
     };
-    rsx! {div{class:"entry",small{"{title}"} div{crate::tools::Results{value}}}}
+    rsx! {div{class:"entry",small{"{title}"} div{if label=="uptime_s" && let Some(seconds)=value.as_u64(){{crate::metrics::duration(seconds.saturating_mul(1000))}}else{crate::tools::Results{value}}}}}
 }
 #[component]
 fn Server(item: Value) -> Element {

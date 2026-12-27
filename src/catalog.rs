@@ -103,18 +103,14 @@ impl Catalog {
             && (t < self.at || (t >= self.retry && (self.rows.is_empty() || t - self.at >= TTL)))
     }
     pub fn status(&self) -> String {
-        let age = now().saturating_sub(self.at) / 60;
-        let age = if age >= 60 {
-            format!("{} h", age / 60)
-        } else {
-            format!("{age} min")
-        };
+        let seconds = now().saturating_sub(self.at);
+        let age = crate::metrics::duration(seconds.saturating_mul(1000));
         match () {
             _ if self.busy => "Actualisation…".into(),
             _ if self.error && self.rows.is_empty() => "Catalogue indisponible".into(),
             _ if self.error => format!("Hors connexion · cache de {age}"),
             _ if self.volatile => "À jour · cache non enregistré".into(),
-            _ if age == "0 min" => "À jour".into(),
+            _ if seconds < 60 => "À jour".into(),
             _ => format!("Actualisé il y a {age}"),
         }
     }

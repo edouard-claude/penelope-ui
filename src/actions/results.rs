@@ -1,4 +1,5 @@
 use super::*;
+use crate::metrics::tokens;
 
 fn number(v: &Value) -> String {
     v.as_u64().map_or_else(|| "…".into(), |x| x.to_string())
@@ -12,22 +13,22 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
         "context" => {
             let last = &v["last"];
             let total = number(&v["totals"]["calls"]);
-            let prompt = number(&last["prompt"]);
+            let prompt = tokens(&last["prompt"]);
             let model = last["model"].as_str().unwrap_or("Dernier appel");
-            let window = number(&v["window"]);
-            let cached = number(&last["cached"]);
+            let window = tokens(&v["window"]);
+            let cached = tokens(&last["cached"]);
             let compactions = number(&v["compactions"]);
             rsx! {
                 if last["prompt"].is_number(){
                     strong{"{model}"}
                     if v["window_known"]==true && v["window"].as_u64().unwrap_or(0)>0{
-                        progress{aria_label:"Fenêtre de contexte",value:"{prompt}",max:"{window}"}
+                        progress{aria_label:"Fenêtre de contexte",value:number(&last["prompt"]),max:number(&v["window"])}
                         div{"{prompt} / {window} jetons · {cached} en cache"}
                     }else{div{"{prompt} jetons · {cached} en cache"}}
                 }else{div{"Aucun appel de modèle enregistré sur ce fil."}}
                 small{"Appels · {total}   Compactions · {compactions}"}
                 for tile in v["tiles"].as_array().into_iter().flatten(){
-                    div{class:"fact",span{ {tile["label"].as_str().unwrap_or("Autre")} }strong{ {number(&tile["tokens"])} }}
+                    div{class:"fact",span{ {tile["label"].as_str().unwrap_or("Autre")} }strong{ {tokens(&tile["tokens"])} }}
                 }
             }
         }
@@ -43,7 +44,7 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
             for row in v.as_array().into_iter().flatten(){
                 div{class:"factItem",
                     div{class:"fact",strong{{row["label"].as_str().or(row["key"].as_str()).unwrap_or("Consommation")}}span{{usd(&row["costUsd"])}}}
-                    small{"Appels · "{number(&row["calls"])}"   Jetons · "{number(&row["tokens"])}}
+                    small{"Appels · "{number(&row["calls"])}"   Jetons · "{tokens(&row["tokens"])}}
                 }
             }
         },
