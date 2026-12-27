@@ -429,7 +429,13 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     guard track || alerts else { return }
     let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
     request.earliestBeginDate = Date().addingTimeInterval(900)
-    do { try await BGTaskScheduler.shared.submitTaskRequest(request) } catch {
+    do {
+      #if compiler(>=6.4)
+      try await BGTaskScheduler.shared.submitTaskRequest(request)
+      #else
+      try BGTaskScheduler.shared.submit(request)
+      #endif
+    } catch {
       log.info("Actualisation non programmée : \(error.localizedDescription, privacy:.public)")
     }
   }
