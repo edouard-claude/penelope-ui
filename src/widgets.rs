@@ -193,7 +193,7 @@ pub fn Studio() -> Element {
                             x.threads[ti]
                                 .posts
                                 .push(Post {
-                                    key:live::id(),metrics:None,approval:None,via:"Atelier local".into(),
+                                    active:false,key:live::id(),metrics:None,approval:None,via:"Atelier local".into(),
                                     question: format!("Afficher {}", w.read().name),
                                     answer: "Widget local".into(),
                                     widget: Some(w()),

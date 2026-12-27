@@ -171,7 +171,16 @@ pub(super) fn Editor() -> Element {
                     msg(ui, result.unwrap_err(), true);
                     return;
                 };
-                (if adding { "mcp.add" } else { "mcp.edit" }, p)
+                (
+                    if p["authorization"].is_string() {
+                        "ui.mcp.connect"
+                    } else if adding {
+                        "mcp.add"
+                    } else {
+                        "mcp.edit"
+                    },
+                    p,
+                )
             }
             0 if adding => ("mcp.add", json!({"name":key,"toml":raw})),
             0 if oauth => ("mcp.auth", json!({"name":key,"callback":raw})),
@@ -269,7 +278,7 @@ pub(super) fn Editor() -> Element {
         if tab==2&&visible(&v.edit,&v.detail)=="•••"{
             p{class:"sub","Valeur masquée. La saisie remplacera la valeur complète."}
         }
-        if guided{mcp::Fields{server,adding,confirm}}
+        if guided{mcp::Fields{server,adding,confirm,name}}
         else{
         p{"{hint}"}
         if tab==1||oauth{

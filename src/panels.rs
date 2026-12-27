@@ -234,7 +234,9 @@ pub fn ChatView() -> Element {
                     "Pénélope" small { " · {p.via}" }
                 }
                 div { class: "message",
-                    if let Some((prefix,id))=p.approval.as_deref().map(|id|("",id)).or_else(||crate::approvals::hint(&p.answer,&p.via)){
+                    if p.active{
+                        ActivityLabel{phase:a.link.presence["activity"].as_str().unwrap_or_default().to_string()}
+                    }else if let Some((prefix,id))=p.approval.as_deref().map(|id|("",id)).or_else(||crate::approvals::hint(&p.answer,&p.via)){
                         if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
                         for item in [id]{crate::approvals::Inbox{key:"{d.session}-{item}",id:item.to_string(),thread:d.session.clone(),preview:crate::approvals::preview(&p.answer)}}
                     }else{crate::markdown::Answer{text:p.answer.clone()}}
@@ -743,7 +745,7 @@ pub fn Overlay() -> Element {
                     b { class: "grow",
                         if a.query.is_some() {
                             "Commandes"
-                        } else if a.modal.as_deref().is_some_and(|x|x.starts_with("thread/")){"Conversation"} else if a.modal.as_deref()==Some("router") {"Moteur automatique"} else {
+                        } else if a.modal.as_deref().is_some_and(|x|x.starts_with("thread/")){"Conversation"} else if a.modal.as_deref()==Some("mcp-url"){"Ajouter un MCP"}else if a.modal.as_deref()==Some("router") {"Moteur automatique"} else {
                             "Pénélope"
                         }
                     }
@@ -804,7 +806,9 @@ pub fn Overlay() -> Element {
                         }
                     }
                 } else if let Some(mode) = a.modal.as_deref() {
-                    if let Some(tool)=mode.strip_prefix("tool/").and_then(|k|tools::TOOLS.iter().find(|t|t.method==k)){
+                    if mode=="mcp-url"{
+                        {quick_mcp()}
+                    }else if let Some(tool)=mode.strip_prefix("tool/").and_then(|k|tools::TOOLS.iter().find(|t|t.method==k)){
                         tools::Tools{group:tool.group.to_string(),method:tool.method.to_string()}
                     }else if let Some(session)=mode.strip_prefix("thread/"){conversations::ThreadMenu{session:session.to_string()}}else if let Some(spec)=mode.strip_prefix("cmd/"){actions::Action{key:"{spec}",spec:spec.to_string()}}else if mode=="router"||mode.starts_with("router/"){routes::Picker{initial:mode.strip_prefix("router/").unwrap_or_default().to_owned()}}else if mode == "logo" {
                         h2 { "Choisir le logo" }
@@ -874,4 +878,30 @@ pub fn Overlay() -> Element {
             }
         }
     }
+}
+
+#[component]
+fn ActivityLabel(phase: String) -> Element {
+    let label = match phase.as_str() {
+        "context" => "Prépare le contexte",
+        "attachment" => "Lit la pièce jointe",
+        "writing" => "Rédige",
+        "mcp" => "Interroge un MCP",
+        "web" => "Consulte le Web",
+        "files" => "Travaille sur les fichiers",
+        "memory" => "Consulte la mémoire",
+        "workflow" => "Traite le workflow",
+        "shell" => "Utilise le terminal",
+        "tool" => "Utilise un outil",
+        "review" => "Analyse le résultat",
+        _ => "Réfléchis",
+    };
+    rsx! {span{class:"turnActivity",role:"status",aria_atomic:"true",span{key:"{label}","{label}"} span{aria_hidden:"true",i{}i{}i{}}}}
+}
+
+fn quick_mcp() -> Element {
+    #[cfg(feature = "apple-shell")]
+    return rsx! {crate::settings::QuickMcp{}};
+    #[cfg(not(feature = "apple-shell"))]
+    rsx! {}
 }

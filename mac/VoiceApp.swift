@@ -52,6 +52,8 @@ struct VoiceApp: App {
             Text("Uniquement les demandes des fils associés. Face ID à chaque décision.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser le dépôt de fichiers",isOn:$voice.depositsEnabled)
             Text("Pièces jointes du chat, 25 Mo par fichier. Aucun accès en lecture au disque.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Ajouter des MCP depuis l’iPhone",isOn:$voice.mcpEnabled)
+            Text("URL HTTPS et nouveaux identifiants avec Face ID. Aucun processus local.").font(.caption).foregroundStyle(.secondary)
             Toggle("Autoriser les réglages de l’iPhone",isOn:$voice.adminEnabled)
             Text("Jusqu’à l’arrêt de l’accès. Autorise la gestion des secrets, des modèles et l’exécution de serveurs MCP sur ce Mac.").font(.caption).foregroundStyle(.secondary)
           }

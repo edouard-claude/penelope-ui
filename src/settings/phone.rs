@@ -34,6 +34,12 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
         Some("offline") if matches!(method, "ui.approvals" | "ui.decide") => {
             "Liaison avec Pénélope Voix impossible. Vérifie l’accès iPhone sur le Mac."
         }
+        Some("denied") if matches!(method, "ui.mcp.url" | "ui.mcp.lookup") => {
+            "Dans Pénélope Voix sur le Mac, active « Ajouter des MCP depuis l’iPhone »."
+        }
+        Some("refused") if matches!(method, "ui.mcp.url" | "ui.mcp.lookup") => {
+            "Vérifie l’URL HTTPS sans paramètres, le nom du serveur et l’accès du Mac."
+        }
         Some("denied") if method == "ui.deposit" => {
             "Dans Voix sur le Mac, active « Autoriser le dépôt de fichiers »."
         }

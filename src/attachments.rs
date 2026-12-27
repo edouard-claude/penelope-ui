@@ -312,11 +312,7 @@ pub fn Connections() -> Element {
         .as_ref()
         .and_then(|r| r.as_ref().ok())
         .map(Vec::len);
-    let label = if offline {
-        "MCP".into()
-    } else {
-        count.map_or_else(|| "MCP".into(), |n| format!("MCP {n}"))
-    };
+    let manage = actions::controls(&a);
     rsx! {
         button{class:"mcpBadge",title:"Serveurs MCP connectés",aria_label:"Serveurs MCP connectés",aria_expanded:"{opened}",disabled:busy(),
             onclick:move |_|{
@@ -327,12 +323,18 @@ pub fn Connections() -> Element {
                 }
             },
             if !offline&&count.is_some_and(|n|n>0){i{}}
-            "{label}"
+            Icon{name:"plug"}
         }
         if opened(){
             div{class:"attachDismiss",onclick:move |_|opened.set(false)}
             div{class:"attachMenu",onkeydown:move|e|if e.key()==Key::Escape{opened.set(false)},
-                strong{"Serveurs MCP · Mac"}
+                div{class:"mcpHead",strong{"Serveurs MCP · Mac"}
+                    button{title:"Ajouter un serveur MCP",aria_label:"Ajouter un serveur MCP",disabled:offline||busy(),onclick:move |_|{
+                        opened.set(false);
+                        if manage{actions::select(&mut s.write(),"mcp","+")}else{s.write().modal=Some("mcp-url".into())}
+                    },Icon{name:"plus"}}
+                }
+
                 if offline{small{"Mac indisponible."}}
                 else if busy(){small{"Vérification…"}}
                 else if let Some(response)=&*data.read(){
@@ -344,7 +346,7 @@ pub fn Connections() -> Element {
                         Err(e)=>rsx!{small{"{e}"}}
                     }
                 }
-                if actions::controls(&a){button{onclick:move |_|{opened.set(false);actions::select(&mut s.write(),"mcp","")},Icon{name:"blocks"}"Gérer les serveurs"}}
+                if manage{button{onclick:move |_|{opened.set(false);actions::select(&mut s.write(),"mcp","")},Icon{name:"plug"}"Gérer les serveurs"}}
                 button{onclick:move |_|opened.set(false),"Fermer"}
             }
         }

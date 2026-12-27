@@ -7,7 +7,11 @@ mod deposit;
 mod dispatch;
 mod forms;
 mod mcp;
+#[cfg(feature = "apple-shell")]
+pub(crate) use mcp::QuickMcp;
 mod models;
+#[cfg(all(feature = "desktop", unix))]
+mod probe;
 #[cfg(all(feature = "desktop", unix))]
 pub(crate) mod rpc;
 #[cfg(all(feature = "desktop", unix))]
@@ -20,7 +24,7 @@ pub(crate) mod rpc;
 use forms::*;
 
 const SECTIONS: &[(&str, &str, &str)] = &[
-    ("Serveurs MCP", "blocks", "mcp.list"),
+    ("Serveurs MCP", "plug", "mcp.list"),
     ("Secrets", "database", "secret.list"),
     ("Configuration", "sliders-horizontal", "config.get"),
     ("Modèles", "sparkles", "model.list"),
@@ -193,6 +197,7 @@ pub fn Panel() -> Element {
         }
         let parts = args.split_whitespace().collect::<Vec<_>>();
         match (i, parts.as_slice()) {
+            (0, ["+"]) => ui.write().edit = "+".into(),
             (0, [name]) => invoke(ui, "mcp.show", json!({"name":name})),
             (0, ["auth", name]) => invoke(ui, "mcp.auth", json!({"name":name})),
             (0, ["test", name]) => ask(

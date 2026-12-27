@@ -63,6 +63,8 @@ final class PhoneSettings {
     case "ui.read": biometricReason="Consulter Pénélope sur le Mac"
     case "ui.approvals": biometricReason="Consulter les demandes de ce fil sur le Mac"
     case "ui.decide": biometricReason="Confirmer cette décision sur le Mac"
+    case "ui.mcp.lookup": biometricReason="Analyser cette adresse MCP depuis le Mac"
+    case "ui.mcp.url": biometricReason="Ajouter ce serveur MCP HTTPS au Mac"
     case "ui.deposit": biometricReason="Joindre ce fichier sur ton Mac"
     default: biometricReason=""
     }

@@ -188,7 +188,7 @@ impl State {
                 Some("uncertain") => "Réponse incertaine. Aucun renvoi automatique.",
                 Some("started") => {
                     status = "En cours";
-                    "Pénélope réfléchit…"
+                    "En cours…"
                 }
                 _ => {
                     status = "En attente";
@@ -250,6 +250,7 @@ impl State {
                     }
                 }
                 let post = Post {
+                    active: result["state"] == "started",
                     metrics: if result["state"] == "answered" {
                         serde_json::from_value(result["metrics"].clone()).ok()
                     } else {
@@ -478,11 +479,13 @@ fn received_draft_replaces_pending_once() {
     let mut a = State::new();
     let mut data = json!({"seq":1,"turns":[{"session":"ui-main","id":"q","question":"workflow","result":{"state":"started","host":"mac"}}]});
     a.receive(data.clone(), false);
+    assert!(a.threads[0].posts[0].active);
     data["seq"] = json!(2);
     data["turns"][0]["result"] = json!({"host":"mac","state":"answered","artifact":{"kind":"workflow","name":"Analyse","steps":[{"name":"Lecture","prompt":"Analyser","next":0}]}});
     let before = a.flows.len();
     a.receive(data.clone(), false);
     a.receive(data, false);
+    assert!(!a.threads[0].posts[0].active);
     assert_eq!(a.flows.len(), before + 1);
     assert_eq!(a.threads[0].posts[0].flow, Some(before));
     assert_eq!(a.flows[before].name, "Analyse");

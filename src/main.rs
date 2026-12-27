@@ -61,6 +61,8 @@ struct Thread {
 #[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone)]
 struct Post {
+    #[cfg_attr(feature = "apple-shell", serde(skip))]
+    active: bool,
     #[cfg_attr(feature = "apple-shell", serde(default))]
     metrics: Option<metrics::Metrics>,
     key: String,

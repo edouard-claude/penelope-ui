@@ -7,7 +7,7 @@ final class MacSettings {
   private var busy = false
   private var blocked = false
   init(_ link: RemoteLink) { self.link = link }
-  func receive(_ data: Data, allowed: Bool, reads: Bool = false, deposits: Bool = false, decisions: Bool = false) {
+  func receive(_ data: Data, allowed: Bool, reads: Bool = false, deposits: Bool = false, decisions: Bool = false, mcp: Bool = false) {
     guard !blocked else { return }
     guard !busy, buffer.count + data.count <= 262145 else {
       blocked = true
@@ -23,6 +23,7 @@ final class MacSettings {
     let permitted:Bool
     switch method {
     case "ui.approvals","ui.decide": permitted=decisions
+    case "ui.mcp.lookup","ui.mcp.url": permitted=mcp
     case "ui.deposit": permitted=deposits
     default: permitted=allowed || (reads && method == "ui.read")
     }

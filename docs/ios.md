@@ -27,3 +27,15 @@ Les notifications APNs distantes et les activités verrouillées des vrais runs 
 ## Références Apple
 
 [Stratégies d’arrière-plan](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app) · [Inscription APNs](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns) · [Activités en direct](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)
+
+### Ajouter un MCP depuis le chat
+
+Sur le Mac, dans Pénélope Voix, cocher **Ajouter des MCP depuis l’iPhone** pour la durée de la connexion. **Autoriser les consultations** permet séparément de voir les serveurs prêts. Les réglages généraux peuvent rester désactivés.
+
+Sur l’iPhone, ouvrir la prise puis **+**. Saisir l’URL HTTPS du service sans paramètres ni identifiants. **Analyser depuis le Mac** demande Face ID, tente la découverte MCP puis, si nécessaire, l’initialisation. Aucun outil n’est appelé pendant cette étape. Vérifier le domaine et la méthode annoncée avant de saisir un nouveau jeton Bearer ou des identifiants Basic. L’enregistrement demande une seconde validation Face ID. Le coffre du Mac conserve la valeur de l’en-tête Authorization.
+
+Le droit limité ne permet ni la modification des serveurs existants, ni l’accès aux secrets existants, ni le lancement de processus. Utiliser les réglages du Mac pour OAuth, les en-têtes personnalisés et les commandes locales.
+
+### Activité de la réponse
+
+L’animation suit le tour en cours. Le Mac transmet une catégorie d’activité dans sa réponse de présence, sans texte de raisonnement ni arguments d’outil. Une étape plus courte que l’intervalle de consultation peut passer inaperçue. Sans indication plus précise, le chat conserve le libellé générique. Réduire les animations dans les réglages d’accessibilité désactive le mouvement.

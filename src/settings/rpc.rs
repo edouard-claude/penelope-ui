@@ -13,6 +13,15 @@ use std::{
 pub(super) type Reply = Result<Value, &'static str>;
 
 pub(super) fn local(method: &str, params: Value) -> Reply {
+    if matches!(method, "ui.mcp.lookup" | "ui.mcp.url") {
+        return super::probe::limited(method, params);
+    }
+    if method == "ui.mcp.inspect" {
+        return super::probe::inspect(&params);
+    }
+    if method == "ui.mcp.connect" {
+        return super::probe::connect(params);
+    }
     if method == "ui.deposit" {
         return super::deposit::run(&params);
     }
@@ -99,7 +108,7 @@ fn read_live() {
 
 #[test]
 #[ignore = "daemon jetable avec secrets sur fichier uniquement"]
-fn disposable() {
+fn disposable_settings() {
     assert_eq!(std::env::var("PENELOPE_SECRETS").as_deref(), Ok("file"));
     let dir = PathBuf::from(std::env::var_os("PENELOPE_HOME").unwrap());
     assert!(dir.join(".disposable-ui-test").is_file());
@@ -206,6 +215,18 @@ fn disposable() {
         "37s"
     );
     local("mcp.rm", p).unwrap();
+    local("ui.mcp.connect",json!({"config":{"name":name,"transport":"http","url":"http://127.0.0.1:1/mcp","enabled":false},"authorization":"Basic ZGVtbzpkZW1v"})).unwrap();
+    let cfg = local("mcp.show", json!({"name":name})).unwrap();
+    assert!(!cfg.to_string().contains("ZGVtbzpkZW1v"));
+    assert!(
+        local("secret.list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap().starts_with("mcp_"))
+    );
+    local("mcp.rm", json!({"name":name})).unwrap();
     local(
         "config.set",
         json!({"path":"owner.telegram_user_id","value":12345}),
@@ -230,6 +251,10 @@ fn allowed(method: &str) -> bool {
                 | "secret.backend"
                 | "secret.set"
                 | "secret.rm"
+                | "ui.mcp.lookup"
+                | "ui.mcp.url"
+                | "ui.mcp.inspect"
+                | "ui.mcp.connect"
                 | "mcp.show"
                 | "mcp.test"
                 | "mcp.add"
@@ -455,6 +480,10 @@ fn phone_request(mut packet: Value) -> Value {
                         }
                     }
                 }
+                "ui.mcp.inspect" | "ui.mcp.lookup" => subset(
+                    &mut data,
+                    &["host", "suggestion", "auth", "name", "protocol", "status"],
+                ),
                 "mcp.test" => subset(&mut data, &["ok", "tools", "ms", "auth_required"]),
                 "mcp.list" => {
                     if let Some(list) = data["servers"].as_array_mut() {

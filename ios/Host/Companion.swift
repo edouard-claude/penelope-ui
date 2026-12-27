@@ -215,7 +215,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
-      let limited = ["ui.read","ui.deposit","ui.approvals","ui.decide"].contains(packet["method"] as? String ?? "")
+      let limited = ["ui.read","ui.deposit","ui.approvals","ui.decide","ui.mcp.url","ui.mcp.lookup"].contains(packet["method"] as? String ?? "")
       let command = limited || packet["method"] as? String == "ui.command"
       guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
         web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":"offline"],in:nil,in:.page,completionHandler:nil)
