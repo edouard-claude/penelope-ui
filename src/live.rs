@@ -250,6 +250,11 @@ impl State {
                     }
                 }
                 let post = Post {
+                    metrics: if result["state"] == "answered" {
+                        serde_json::from_value(result["metrics"].clone()).ok()
+                    } else {
+                        None
+                    },
                     key: key.into(),
                     via,
                     question,

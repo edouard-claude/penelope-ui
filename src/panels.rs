@@ -257,6 +257,9 @@ pub fn ChatView() -> Element {
                             }
                         }
                     }
+                    if let Some(stats)=&p.metrics {
+                        crate::metrics::Footer{key:"{p.key}", stats:stats.clone()}
+                    }
                 }
             }
         }        for item in a.link.queue.iter().filter(|t|t["session"]==d.session && t["op"]=="ask"){

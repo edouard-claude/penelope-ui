@@ -47,3 +47,12 @@
 #shell .prose hr{border:none;border-top:1px solid var(--line)}
 #shell .prose>:first-child{margin-top:0}
 #shell .prose>:last-child{margin-bottom:0}
+#shell .turnStats{color:var(--mut);font:400 12px/1.45 Inter,sans-serif;font-variant-numeric:tabular-nums;margin-top:4px;white-space:normal}
+#shell .turnStats summary{display:flex;align-items:center;width:fit-content;min-height:30px;gap:8px;cursor:pointer;list-style:none;user-select:none}
+#shell .turnStats summary::-webkit-details-marker{display:none}
+#shell .turnStats summary::after{content:"";width:5px;height:5px;transform:rotate(45deg);border:solid currentColor;border-width:0 1px 1px 0;margin:-3px 3px 0 0}
+#shell .turnStats[open] summary::after{transform:rotate(225deg);margin-top:3px}
+#shell .turnStats[open] summary,#shell .turnStats summary:hover{color:inherit;text-decoration:underline;text-underline-offset:4px}
+#shell .turnStats div{display:flex;gap:2px 12px;flex-wrap:wrap}
+#shell .turnStats small{font:inherit;display:block;margin-top:3px}
+@media(pointer:coarse){#shell .turnStats summary{min-height:44px}#shell .turnStats:not([open]){margin-bottom:-10px}}

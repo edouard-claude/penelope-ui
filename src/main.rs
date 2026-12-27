@@ -10,6 +10,7 @@ mod editor;
 mod execution;
 mod live;
 mod markdown;
+mod metrics;
 mod mobile;
 mod model;
 mod owner;
@@ -59,6 +60,8 @@ struct Thread {
 #[cfg_attr(feature = "apple-shell", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone)]
 struct Post {
+    #[cfg_attr(feature = "apple-shell", serde(default))]
+    metrics: Option<metrics::Metrics>,
     key: String,
     via: String,
     question: String,
