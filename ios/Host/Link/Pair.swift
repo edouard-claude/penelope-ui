@@ -212,8 +212,25 @@ extension Pair {
     req.httpBody=Data(token.utf8)
     req.timeoutInterval=12
     req.setValue("Bearer " + auth, forHTTPHeaderField:"Authorization")
-    let (_,response)=try await Self.transport.data(for:req)
-    guard (response as? HTTPURLResponse)?.statusCode==204 else {throw URLError(.badServerResponse)}
+    try await confirmDevice {
+      let (_, response) = try await Self.transport.data(for: req)
+      return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+  }
+
+  // Réessayer exactement le même corps. Un 409 exige une décision du propriétaire.
+  static func confirmDevice(
+    pause: (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) },
+    send: () async throws -> Int
+  ) async throws {
+    for attempt in 0...3 {
+      try Task.checkCancellation()
+      switch try await send() {
+      case 204: return
+      case 503 where attempt < 3: try await pause(1_000_000_000 << attempt)
+      default: throw URLError(.badServerResponse)
+      }
+    }
   }
   #endif
 }

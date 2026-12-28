@@ -39,3 +39,8 @@ Le droit limité ne permet ni la modification des serveurs existants, ni l’acc
 ### Activité de la réponse
 
 L’animation suit le tour en cours. Le Mac transmet une catégorie d’activité dans sa réponse de présence, sans texte de raisonnement ni arguments d’outil. Une étape plus courte que l’intervalle de consultation peut passer inaperçue. Sans indication plus précise, le chat conserve le libellé générique. Réduire les animations dans les réglages d’accessibilité désactive le mouvement.
+
+Une réponse 503 de la passerelle laisse l’opération non confirmée. Le Mac renvoie la même
+demande après 1, 2 et 4 secondes. Après ces tentatives, relancer l’inscription avec la même
+identité. Une révocation reste en attente et reprend aussi au redémarrage. Seul le 204
+confirme le changement. Un 409 impose de vérifier l’association avant tout remplacement.
