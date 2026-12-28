@@ -12,7 +12,11 @@ test -s ios/Web/index.html
 ./tools/native.sh simulator
 xcodegen generate --spec ios/project.yml
 runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys
-print(max((r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["name"].startswith("iOS 27.")),key=lambda r:tuple(map(int,r["version"].split("."))))["identifier"])')
+available = [r for r in json.load(sys.stdin)["runtimes"]
+             if r["isAvailable"] and r["name"].startswith("iOS 27.")]
+if not available:
+    sys.exit("Aucun simulateur iOS 27 disponible. Vérifier la sélection de Xcode.")
+print(max(available, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"])')
 sim=$(xcrun simctl create Penelope-Consent com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
 trap 'xcrun simctl delete "$sim"' EXIT
 xcrun simctl bootstatus "$sim" -b

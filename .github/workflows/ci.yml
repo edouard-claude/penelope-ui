@@ -69,7 +69,8 @@ jobs:
 
   consent:
     name: Consentement vocal sur simulateur
-    runs-on: macos-latest
+    # macos-latest ne fournit pas le runtime iOS 27 du projet.
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
