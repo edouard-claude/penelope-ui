@@ -10,7 +10,7 @@
 
 Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claude/penelope), une assistante personnelle qui travaille sur ton Mac. Le chat, l’éditeur et les réglages partagent leurs composants Rust et Dioxus. Sur iPhone, trois onglets donnent accès aux conversations, aux missions et à l’atelier.
 
-[Installation](#lancer-linterface) · [iPhone](docs/ios.md) · [Voix](docs/voix.md) · [Architecture](docs/architecture.md) · [Contribuer](CONTRIBUTING.md)
+[Installation](#lancer-linterface) · [iPhone](docs/ios.md) · [Voix](docs/voix.md) · [Architecture](docs/architecture.md) · [Sync](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) · [Relais](https://github.com/edouard-claude/penelope-relay) · [Contribuer](CONTRIBUTING.md)
 
 ![Éditeur de workflows au format bureau, avec les étapes au centre et les propriétés à droite](docs/assets/workflow.png)
 
@@ -56,7 +56,9 @@ Le moteur compose des cartes, listes, graphiques à barres, indicateurs, jauges 
 
 Tape `/` pour retrouver une commande. Depuis l’atelier, ouvre un workflow ou consulte les réglages du Mac associé. Le contrôle distant nécessite une autorisation sur le Mac et une authentification sur le téléphone.
 
-Le Mac est prioritaire. Si le secours est configuré, le VPS peut reprendre le chat via OpenRouter pendant une absence du Mac. **L’historique du fil et les notes partagées peuvent alors être transmis au fournisseur choisi.** Le secours ne pilote pas les outils du Mac.
+**Qui répond quand tu changes de réseau ?** Le [moteur du Mac](https://github.com/edouard-claude/penelope) reste prioritaire, même en 5G. Pour la voix et les approbations, [Pénélope Relay](https://github.com/edouard-claude/penelope-relay) aide l’iPhone à joindre le Mac par WebRTC.
+
+Le chat suit un autre chemin. La [passerelle HTTPS](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) donne accès aux fils partagés. [Pénélope Sync](https://github.com/edouard-claude/penelope/tree/main/crates/penelope-sync), intégré au dépôt du moteur, synchronise ces fils via le journal JetStream du VPS. Si le Mac disparaît, le [secours facultatif](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md#comportement-à-la-coupure) peut répondre via OpenRouter. **L’historique du fil et les notes partagées peuvent alors être transmis au fournisseur choisi.** Le secours ne pilote pas les outils du Mac.
 
 ## Lancer l’interface
 
@@ -74,9 +76,9 @@ Pour explorer l’éditeur sans moteur, ouvre **Atelier → Workflows** et cliqu
 | Usage | Prérequis |
 | --- | --- |
 | Réglages et exécution locale | Daemon Pénélope compatible et socket RPC du compte macOS |
-| Chat partagé | Service `penelope-sync` et passerelle du journal |
+| Chat partagé | [Installer Sync sur le VPS et le Mac](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) et [configurer la passerelle](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) |
 | Voix locale | CLI Pénélope avec `voice --stdio`, transcription et synthèse configurées |
-| iPhone à distance | [Relais WebRTC](https://github.com/edouard-claude/penelope-relay), passerelle HTTPS, appairage et Mac autorisé |
+| Voix et contrôle à distance | [Relais WebRTC](https://github.com/edouard-claude/penelope-relay), [iPhone appairé](docs/ios.md) et Mac autorisé |
 
 Le dépôt contient les clients. Les services de synchronisation et de relais sont séparés. Certaines méthodes récentes du compagnon nécessitent une version du moteur plus récente que la version publique. Les notifications push et les activités en direct liées aux exécutions réelles restent à raccorder.
 
