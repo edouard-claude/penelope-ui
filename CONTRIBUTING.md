@@ -58,3 +58,18 @@ rustup target add --toolchain 1.98 aarch64-apple-ios aarch64-apple-ios-sim
 Les scripts `ios.sh`, `device.sh` et `voice.sh` construisent le pont pour leur propre cible. Pour une compilation directe dans Xcode, relancer `tools/native.sh` pour la destination choisie après chaque modification du contrat ou du cœur. Les liaisons Swift, l’en-tête C et les archives statiques sont générés dans `target/native/`. Ne pas les versionner. La version du générateur est celle de la bibliothèque UniFFI verrouillée par `native/Cargo.lock`.
 
 Pour une livraison coordonnée, publier le cœur avant la mise à jour de la référence du moteur dans la CI du client. Le retour arrière nécessite une paire de révisions compatibles.
+
+### Contrôles de distribution et de consentement
+
+`tools/voice-consent.sh` crée puis retire son propre simulateur iOS 27.
+Installer XcodeGen et dioxus-cli 0.7.10, avec les cibles Rust wasm32 et aarch64-apple-ios-sim.
+Le test injecte le refus biométrique et compte les demandes de microphone.
+Conserver la recette matérielle sur iPhone.
+
+Pour chaque verrou, lancer `cargo audit` et
+`cargo deny --locked --all-features check -W unmaintained advisories`.
+Cargo Audit examine aussi les entrées hors cible. Vérifier le chemin avec
+`cargo tree --locked --target all --all-features -i <crate>`, puis avec
+les fonctionnalités de la cible livrée. Les abandons de maintenance restent
+visibles. Mettre à jour leurs dépendances parentes dès qu'une version compatible
+est disponible.

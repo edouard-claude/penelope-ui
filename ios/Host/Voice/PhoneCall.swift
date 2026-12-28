@@ -1,9 +1,19 @@
+import AVFoundation
 import LocalAuthentication
 import UIKit
 
 /// Un défi par intention d’appel, jamais par changement de réseau.
 final class PhoneCall {
   var challenge: LAContext?
+  var authenticate: (LAContext) async throws -> Bool = { context in
+    try await context.evaluatePolicy(
+      .deviceOwnerAuthenticationWithBiometrics,
+      localizedReason: "Démarrer un appel vocal avec Pénélope sur le Mac")
+  }
+  var requestMicrophone: (@escaping (Bool) -> Void) -> Void = { completion in
+    AVAudioApplication.requestRecordPermission(completionHandler: completion)
+  }
+  var foreground: () -> Bool = { UIApplication.shared.applicationState == .active }
   func cancel() {
     challenge?.invalidate()
     challenge = nil
@@ -12,16 +22,15 @@ final class PhoneCall {
 
 extension Duplex {
   func authorizeCall(_ start: @escaping () -> Void) {
-    guard phoneCall.challenge == nil, UIApplication.shared.applicationState == .active else {
+    guard phoneCall.challenge == nil, phoneCall.foreground() else {
       return
     }
     let context = LAContext()
     phoneCall.challenge = context
     status = "Confirme l’appel"
     Task { @MainActor [weak self] in
-      let accepted = try? await context.evaluatePolicy(
-        .deviceOwnerAuthenticationWithBiometrics,
-        localizedReason: "Démarrer un appel vocal avec Pénélope sur le Mac")
+      guard let authenticate = self?.phoneCall.authenticate else { return }
+      let accepted = try? await authenticate(context)
       guard let self, self.phoneCall.challenge === context else { return }
       self.phoneCall.cancel()
       guard accepted == true else {

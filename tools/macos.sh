@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+. ./tools/signing.sh
 cargo build --release --locked
 stage=$(mktemp -d "$PWD/target/bundle.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
@@ -9,7 +10,7 @@ PENELOPE_APP_STAGE="$app" ./tools/voice.sh
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 swiftc -O -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app/Contents/MacOS/Camera"
+sign_component "$app/Contents/MacOS/Camera"
 cp assets/Ruban.icns "$app/Contents/Resources/Ruban.icns"
 cp target/release/penelope-ui "$app/Contents/MacOS/penelope-ui.new"
 mv -f "$app/Contents/MacOS/penelope-ui.new" "$app/Contents/MacOS/penelope-ui"
@@ -29,7 +30,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app"
+sign_component "$app"
+verify_component "$app/Contents/MacOS/penelope-ui"
 codesign --verify --deep --strict "$app"
 ./tools/inspect.sh
 if [ -e target/Penelope.app ] || [ -L target/Penelope.app ]; then

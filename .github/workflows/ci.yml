@@ -48,7 +48,7 @@ jobs:
         run: |
           for file in tools/*.sh tools/*/*.sh; do bash -n "$file"; done
           plutil -lint ios/Host/Info.plist ios/Host/Penelope.entitlements ios/Activity/Info.plist
-          for file in ios/Host/*.swift ios/Host/*/*.swift ios/Activity/*.swift ios/Shared/*.swift ios/Tests/*.swift mac/*.swift; do swiftc -frontend -parse "$file"; done
+          for file in ios/Host/*.swift ios/Host/*/*.swift ios/Activity/*.swift ios/Shared/*.swift ios/Tests/*.swift ios/ConsentTests/*.swift mac/*.swift; do swiftc -frontend -parse "$file"; done
       - name: Vérifier le contrat des autorisations et les types Swift
         run: |
           export CARGO_TARGET_DIR="$PWD/target/native"
@@ -58,9 +58,69 @@ jobs:
           ./tools/native.sh simulator
           ./tools/native.sh device
           ./tools/apple-check.sh
+          ./tools/test-signing.sh
+          python3 tools/test-rtc.py
       - name: Exercer les canaux du relais en boucle locale
         run: |
           (cd ../penelope && cargo build --locked -p penelope-cli -p penelope-companion --features penelope-companion/host)
           python3 tools/voice-test/check.py
           ./tools/relay-test/check.sh
           ./tools/settings-test/check.sh
+
+  consent:
+    name: Consentement vocal sur simulateur
+    # macos-latest ne fournit pas le runtime iOS 27 du projet.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: penelope-ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: penelope-ui
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: edouard-claude/penelope
+          ref: 7ddebfc29f9def6d263cf9363807b9c5b0f2a0ae
+          path: penelope
+          persist-credentials: false
+      - name: Préparer le shell et Xcode
+        run: |
+          rustup toolchain install 1.98 --profile minimal --target wasm32-unknown-unknown,aarch64-apple-ios-sim
+          rustup override set 1.98
+          brew install xcodegen
+          cargo install --locked --version 0.7.10 dioxus-cli
+      - run: ./tools/voice-consent.sh
+
+  advisories:
+    name: RustSec
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: penelope-ui
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: penelope-ui
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: edouard-claude/penelope
+          ref: 7ddebfc29f9def6d263cf9363807b9c5b0f2a0ae
+          path: penelope
+          persist-credentials: false
+      - run: cargo install --locked --version 0.20.2 cargo-deny
+      - run: cargo install --locked --version 0.23.0 cargo-audit
+      - name: Examiner chaque verrou et ses fonctionnalités
+        run: |
+          for graph in . native; do
+            (
+              cd "$graph"
+              test -f Cargo.lock
+              cargo audit
+              cargo deny --locked --all-features check -W unmaintained advisories
+            )
+          done
