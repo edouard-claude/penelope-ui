@@ -6,6 +6,23 @@ enum TrustChecks {
   static func main() async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
+    var replies = [503, 503, 204]
+    try await Pair.confirmDevice(pause: { _ in }, send: { replies.removeFirst() })
+    precondition(replies.isEmpty)
+    for code in [409, 503] {
+      var attempts = 0
+      do {
+        try await Pair.confirmDevice(
+          pause: { _ in },
+          send: {
+            attempts += 1
+            return code
+          })
+        fatalError("Association non confirmée")
+      } catch {
+        precondition(attempts == (code == 409 ? 1 : 4))
+      }
+    }
     let trust = LocalTrust(folder: dir)
     let host = try Pair.create("voice.example", String(repeating: "0", count: 64))
     let pair = try Pair.scan(host.code)
