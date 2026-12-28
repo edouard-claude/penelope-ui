@@ -2,9 +2,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release --locked
-./tools/voice.sh
-./tools/inspect.sh
-app="$PWD/target/Penelope.app"
+stage=$(mktemp -d "$PWD/target/bundle.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Penelope.app"
+PENELOPE_APP_STAGE="$app" ./tools/voice.sh
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 swiftc -O -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
@@ -30,3 +31,11 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app"
 codesign --verify --deep --strict "$app"
+./tools/inspect.sh
+if [ -e target/Penelope.app ] || [ -L target/Penelope.app ]; then
+  mv target/Penelope.app "$stage/previous.app"
+fi
+if ! mv "$app" target/Penelope.app; then
+  if [ -e "$stage/previous.app" ]; then mv "$stage/previous.app" target/Penelope.app; fi
+  exit 1
+fi
