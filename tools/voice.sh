@@ -12,6 +12,7 @@ if [ -f ios/Host/RelayHost.txt ]; then
 else
   rm -f "$relay"
 fi
+cp assets/ruban.svg "$helper/Contents/Resources/ruban.svg"
 cp assets/Ruban.icns "$helper/Contents/Resources/Ruban.icns"
 cp "$core/target/release/penelope-companion" "$bin/penelope-companion.new"
 mv -f "$bin/penelope-companion.new" "$bin/penelope-companion"
@@ -31,6 +32,7 @@ mv -f "$bin/Voix.new" "$bin/Voix"
 cat >"$helper/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>LSUIElement</key><true/>
 <key>CFBundleName</key><string>Pénélope Accès iPhone</string>
 <key>CFBundleExecutable</key><string>Voix</string>
 <key>CFBundleIdentifier</key><string>local.penelope.atelier.voix</string>

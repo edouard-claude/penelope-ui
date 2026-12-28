@@ -26,12 +26,13 @@ mod widgets;
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 fn main() {
     #[cfg(all(feature = "desktop", target_os = "macos"))]
-    if std::env::var_os("HOME").is_some_and(|h| {
-        std::path::PathBuf::from(h)
-            .join("Library/Application Support/PenelopeUI/resume-voice")
-            .is_file()
-    }) {
-        open_voice(true);
+    if let Some(marker) = std::env::var_os("HOME")
+        .map(|h| {
+            std::path::PathBuf::from(h).join("Library/Application Support/PenelopeUI/resume-voice")
+        })
+        .filter(|p| p.is_file())
+    {
+        open_phone_access(Some(&marker));
     }
     #[cfg(feature = "desktop")]
     dioxus::LaunchBuilder::desktop()
@@ -579,7 +580,7 @@ fn Top() -> Element {
                 tip: "Nouveau fil",
                 onclick: move |_| s.write().fresh(),
             }
-            VoiceButton {}
+            PhoneAccessButton {}
             Btn {
                 icon: "maximize-2",
                 tip: "Concentration",
@@ -604,33 +605,30 @@ fn Top() -> Element {
 
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 #[component]
-fn VoiceButton() -> Element {
+fn PhoneAccessButton() -> Element {
     let mut missing = use_signal(|| false);
-    let label = if missing() {
-        "Lancer tools/macos.sh"
+    let tip = if missing() {
+        "Accès iPhone indisponible"
     } else {
-        "Accès iPhone"
+        "Accès iPhone et autorisations"
     };
     rsx! {
         Btn {
-            icon: "activity",
-            label,
-            tip:"Accès iPhone, autorisations et dialogue vocal",
-            onclick: move |_| {
-                missing.set(!open_voice(false));
-            }
+            icon: "iphone",
+            tip,
+            onclick: move |_| missing.set(!open_phone_access(None))
         }
     }
 }
 
 #[cfg(not(all(feature = "desktop", target_os = "macos")))]
 #[component]
-fn VoiceButton() -> Element {
+fn PhoneAccessButton() -> Element {
     rsx! {}
 }
 
 #[cfg(all(feature = "desktop", target_os = "macos"))]
-fn open_voice(background: bool) -> bool {
+fn open_phone_access(resume: Option<&std::path::Path>) -> bool {
     let helper = std::env::current_exe().ok().and_then(|path| {
         let contents = path.parent()?.parent()?;
         let bundle = contents.join("Helpers/Voix.app");
@@ -642,10 +640,13 @@ fn open_voice(background: bool) -> bool {
     });
     helper.is_some_and(|app| {
         let mut open = std::process::Command::new("/usr/bin/open");
-        if background {
-            open.arg("-g");
+        if let Some(marker) = resume {
+            // Un événement d’ouverture du marqueur ne rouvre pas le menu déjà lancé.
+            open.arg("-g").arg("-a").arg(&app).arg(marker);
+        } else {
+            open.arg(&app).args(["--args", "--show"]);
         }
-        app.is_dir() && open.arg(app).status().is_ok_and(|s| s.success())
+        app.is_dir() && open.status().is_ok_and(|s| s.success())
     })
 }
 
