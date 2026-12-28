@@ -14,11 +14,11 @@ Le moteur valide les blocs et les arguments avant affichage. Le client ne lance 
 
 ## Vérifications Apple
 
-Le script `tools/apple-check.sh` contrôle les types du Mac, de l’iPhone et de l’extension, puis teste la signature des demandes et la reprise de révocation avec un répertoire temporaire. La CI compare le contrat des méthodes au fichier généré par le cœur. Les tests de boucle locale utilisent des identités éphémères et un daemon jetable.
+Le script `tools/apple-check.sh` contrôle les types du Mac, de l’iPhone et de l’extension, puis teste la signature des demandes et la reprise de révocation avec un répertoire temporaire. Le test Rust `bridge_keeps_every_method_and_its_scope` compare le pont UniFFI à `Method::ALL` et vérifie les autorisations de chaque méthode. Les tests de boucle locale utilisent des identités éphémères et un daemon jetable.
 
 La version [159.0.0 de WebRTC](https://github.com/stasel/WebRTC/releases/tag/159.0.0) est vérifiée par SHA-256. La révision amont `e4a7ca72d35873b589b3b5cb85bb016c60b2534d` est celle du [manifeste Chromium 159.0.8154.58](https://chromium.googlesource.com/chromium/src/+/refs/tags/159.0.8154.58/DEPS). Cette correspondance de révision ne certifie pas l’absence de défaut dans le binaire Apple.
 
-Pour une distribution macOS, définir `PENELOPE_MAC_SIGN_IDENTITY` avec une identité stable. Tous les exécutables et le framework sont signés avec le runtime renforcé. La signature ad hoc reste réservée au développement et peut entraîner de nouvelles demandes d’accès au trousseau après reconstruction.
+Pour une distribution macOS, lancer `PENELOPE_MAC_MODE=distribution PENELOPE_MAC_SIGN_IDENTITY="…" ./tools/macos.sh` avec le nom exact unique ou l’empreinte complète du certificat. Le mode par défaut `development` est réservé aux essais locaux. Tous les exécutables et le framework sont signés avec le runtime renforcé. La signature ad hoc reste réservée au développement et peut entraîner de nouvelles demandes d’accès au trousseau après reconstruction.
 
 ## Limites de l’appairage actuel
 

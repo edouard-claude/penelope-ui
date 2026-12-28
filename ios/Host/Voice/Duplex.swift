@@ -230,11 +230,11 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       }
     }
     #if os(iOS)
-      guard UIApplication.shared.applicationState == .active else {
+      guard phoneCall.foreground() else {
         stop()
         return
       }
-      AVAudioApplication.requestRecordPermission(completionHandler: result)
+      phoneCall.requestMicrophone(result)
     #else
       AVCaptureDevice.requestAccess(for: .audio, completionHandler: result)
     #endif

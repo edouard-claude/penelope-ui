@@ -40,6 +40,20 @@ targets:
     scheme:
       testTargets:
         - PenelopeUITests
+        - VoiceConsentTests
+  VoiceConsentTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ConsentTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion.consenttests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_INCLUDE_PATHS: "$(inherited) $(PROJECT_DIR)/../target/native/swift"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Penelope.app/Penelope"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: Penelope
   PenelopeActivity:
     type: app-extension
     platform: iOS

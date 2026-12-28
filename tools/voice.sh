@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+. ./tools/signing.sh
 core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
 (cd "$core" && cargo build --release --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
 ./tools/rtc.sh
@@ -23,7 +24,7 @@ cp assets/ruban.svg "$helper/Contents/Resources/ruban.svg"
 cp assets/Ruban.icns "$helper/Contents/Resources/Ruban.icns"
 cp "$core/target/release/penelope-companion" "$bin/penelope-companion.new"
 mv -f "$bin/penelope-companion.new" "$bin/penelope-companion"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-companion"
+sign_component "$bin/penelope-companion"
 cp "$core/target/release/penelope-sync" "$bin/penelope-sync.new"
 mv -f "$bin/penelope-sync.new" "$bin/penelope-sync"
 cp "$core/target/release/penelope" "$bin/penelope.new"
@@ -32,7 +33,7 @@ cp ios/Host/WebRTC-LICENSE.txt "$helper/Contents/Resources/"
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 mkdir -p "$helper/Contents/Frameworks"
 ditto "$rtc/WebRTC.framework" "$helper/Contents/Frameworks/WebRTC.framework"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper/Contents/Frameworks/WebRTC.framework"
+sign_component "$helper/Contents/Frameworks/WebRTC.framework"
 ./tools/native-swiftc.sh -O -swift-version 5 -F "$rtc" -Xlinker -rpath -Xlinker @executable_path/../Frameworks mac/*.swift ios/Host/Link/*.swift ios/Host/Voice/Wire.swift ios/Host/Voice/Duplex.swift -o "$bin/Voix.new"
 mv -f "$bin/Voix.new" "$bin/Voix"
 cat >"$helper/Contents/Info.plist" <<'PLIST'
@@ -49,6 +50,7 @@ cat >"$helper/Contents/Info.plist" <<'PLIST'
 <key>NSLocalNetworkUsageDescription</key><string>Autoriser le dialogue avec ton iPhone appairé.</string>
 </dict></plist>
 PLIST
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope-sync"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$bin/penelope"
-codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper"
+sign_component "$bin/penelope-sync"
+sign_component "$bin/penelope"
+sign_component "$helper"
+verify_component "$bin/Voix"

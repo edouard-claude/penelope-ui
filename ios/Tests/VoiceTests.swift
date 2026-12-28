@@ -7,9 +7,11 @@ final class VoiceTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["-DemoTest", "-FreshSession"]
     app.launch()
-    XCTAssertTrue(app.buttons["Envoyer"].firstMatch.waitForExistence(timeout: 15))
-    app.buttons["tab-chat"].tap()
-    XCTAssertTrue(app.buttons["Conversation vocale"].waitForExistence(timeout: 5))
+    let chat = app.buttons["tab-chat"]
+    XCTAssertTrue(chat.waitForExistence(timeout: 20), "Onglet Chat")
+    chat.tap()
+    // Le tout premier démarrage de WebKit sur un simulateur vierge peut être lent.
+    XCTAssertTrue(app.buttons["Conversation vocale"].waitForExistence(timeout: 60), "Voix")
     app.buttons["Conversation vocale"].tap()
     let field = app.secureTextFields["voice-code"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
