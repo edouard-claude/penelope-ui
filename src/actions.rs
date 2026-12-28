@@ -118,7 +118,7 @@ pub fn Choices(query: String) -> Element {
 pub fn controls(a: &State) -> bool {
     CLIENT.controls(&a.link.presence)
 }
-const OFFLINE: &str = "Contrôle du Mac indisponible. Dans Voix sur le Mac, active l’accès iPhone et autorise les réglages.";
+const OFFLINE: &str = "Contrôle du Mac indisponible. Sur le Mac, ouvre Pénélope → Accès iPhone et vérifie la liaison.";
 #[component]
 pub(super) fn ReplyCard(req: Request) -> Element {
     let mut s = store();

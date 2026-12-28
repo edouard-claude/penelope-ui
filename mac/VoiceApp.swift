@@ -1,7 +1,14 @@
 import SwiftUI
 
+private final class AccessDelegate: NSObject, NSApplicationDelegate {
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    false
+  }
+}
+
 @main
 struct VoiceApp: App {
+  @NSApplicationDelegateAdaptor(AccessDelegate.self) private var delegate
   @StateObject var voice = Duplex()
   @State private var config = false
   @State private var host = ""
@@ -21,10 +28,13 @@ struct VoiceApp: App {
       try? FileManager.default.removeItem(at: resumeFile)
     }
   }
+  private func grant(_ key: WritableKeyPath<Pair.Access, Bool>) -> Binding<Bool> {
+    Binding(get: { voice.access[keyPath: key] }, set: { voice.setAccess(key, enabled: $0) })
+  }
   var body: some Scene {
-    Window("Pénélope · Voix", id: "voice") {
+    Window("Pénélope · Accès iPhone", id: "voice") {
       VStack(spacing: 15) {
-        Image(systemName: voice.active ? "waveform" : "mic").font(.system(size: 34))
+        Image(systemName: voice.remote != nil ? "iphone" : "mic").font(.system(size: 34))
           .foregroundStyle(.purple)
         Text(voice.status).font(.headline)
         let verification = voice.verification
@@ -53,21 +63,34 @@ struct VoiceApp: App {
           }
         }
         if voice.active {
-          if voice.paired {
-            Toggle("Autoriser la voix", isOn: $voice.voiceEnabled)
-            Text("Authentification biométrique à chaque nouvel appel.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Autoriser les consultations",isOn:$voice.readsEnabled)
-            Text("Serveurs MCP connectés, contexte, statut, consommation, budget, mode et heures silencieuses. Lecture seule jusqu’à l’arrêt de l’accès.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Autoriser les décisions de l’iPhone",isOn:$voice.decisionsEnabled)
-            Text("Uniquement les demandes des fils associés. Face ID à chaque décision.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Autoriser le dépôt de fichiers",isOn:$voice.depositsEnabled)
-            Text("Pièces jointes du chat, 25 Mo par fichier. Aucun accès en lecture au disque.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Ajouter des MCP depuis l’iPhone",isOn:$voice.mcpEnabled)
-            Text("URL HTTPS et nouveaux identifiants avec Face ID. Aucun processus local.").font(.caption).foregroundStyle(.secondary)
-            Toggle("Autoriser les réglages de l’iPhone",isOn:$voice.adminEnabled)
-            Text("Jusqu’à l’arrêt de l’accès. Autorise la gestion des secrets, des modèles et l’exécution de serveurs MCP sur ce Mac.").font(.caption).foregroundStyle(.secondary)
+          if voice.paired && voice.remote != nil {
+            VStack(alignment: .leading, spacing: 10) {
+              Text("Autorisations de cet iPhone").font(.headline)
+              Toggle("Approbations avec Face ID", isOn: grant(\.decisions))
+              Text("Valider ou refuser les demandes des conversations associées. Chaque décision exige Face ID.")
+                .font(.caption).foregroundStyle(.secondary)
+              Toggle("Autoriser les consultations", isOn: grant(\.reads))
+              Text("Contexte, statut, consommation, budget et serveurs MCP en lecture seule.")
+                .font(.caption).foregroundStyle(.secondary)
+              Toggle("Autoriser le dépôt de fichiers", isOn: grant(\.deposits))
+              Toggle("Ajouter des MCP depuis l’iPhone", isOn: grant(\.mcp))
+              Toggle("Autoriser la voix", isOn: grant(\.voice))
+              if let error = voice.accessError {
+                Text(error).foregroundStyle(.red).font(.caption)
+              } else {
+                Text("Enregistrement automatique dans le trousseau du Mac. Révoquer l’iPhone efface ces choix.")
+                  .font(.caption).foregroundStyle(.secondary)
+              }
+              Divider()
+              Toggle("Réglages temporaires", isOn: $voice.adminEnabled)
+              Text("Accès aux secrets, aux modèles et aux serveurs MCP locaux jusqu’à l’arrêt de la liaison. Inutile pour les approbations.")
+                .font(.caption).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
           }
-          Button("Arrêter", role: .destructive) {
+          if voice.paired && voice.remote != nil {
+            Button("Masquer et garder l’accès iPhone") { NSApp.hide(nil) }
+          }
+          Button(voice.remote != nil ? "Suspendre l’accès iPhone" : "Arrêter", role: .destructive) {
             resume(false)
             voice.stop()
           }.keyboardShortcut(.cancelAction)
@@ -93,7 +116,7 @@ struct VoiceApp: App {
           }
         } else {
           Text(
-            "La voix utilise la session réelle du daemon. Les actions déjà lancées peuvent continuer après une interruption."
+            "Active la liaison pour gérer les autorisations de ton iPhone. Le dialogue vocal est facultatif."
           ).foregroundStyle(.secondary).multilineTextAlignment(.center)
           HStack {
             Button("Parler sur ce Mac") { voice.begin() }.buttonStyle(.borderedProminent)
@@ -134,7 +157,9 @@ struct VoiceApp: App {
             voice.resumeLink()
           }
         }
-        .onDisappear { voice.stop() }
+        .onDisappear {
+          if !voice.paired || voice.remote == nil { voice.stop() }
+        }
     }.windowResizability(.contentSize)
   }
 }

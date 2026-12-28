@@ -3,6 +3,17 @@ import Foundation
 import Security
 
 struct Pair: Codable {
+  #if os(macOS)
+    // Local to the paired Keychain item. Never part of the invitation or the wire protocol.
+    struct Access: Codable, Equatable {
+      var reads = false
+      var decisions = false
+      var deposits = false
+      var mcp = false
+      var voice = false
+    }
+    var access: Access?
+  #endif
   let host: String
   let secret: Data
   var owner: String?

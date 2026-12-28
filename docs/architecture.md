@@ -16,7 +16,7 @@ La fonctionnalité Cargo `host` ajoute les services du Mac. Le module portable n
 
 ## Piloter le Mac
 
-[PhoneSettings](../ios/Host/PhoneSettings.swift) demande l’authentification système. [MacSettings](../mac/MacSettings.swift) reçoit le paquet WebRTC, ajoute les droits locaux et appelle le binaire Rust `penelope-companion` inclus dans Pénélope Voix. Le module `device` vérifie les droits. Le service `settings::rpc` vérifie le jeton et la socket, limite les méthodes et filtre les réponses. Le daemon reste responsable des décisions. Les identifiants locaux restent sur le Mac.
+[PhoneSettings](../ios/Host/PhoneSettings.swift) demande l’authentification système. [MacSettings](../mac/MacSettings.swift) reçoit le paquet WebRTC, ajoute les droits locaux et appelle le binaire Rust `penelope-companion` inclus dans Pénélope → Accès iPhone. Le module `device` vérifie les droits. Le service `settings::rpc` vérifie le jeton et la socket, limite les méthodes et filtre les réponses. Le daemon reste responsable des décisions. Les identifiants locaux restent sur le Mac.
 
 ## Exécuter un workflow
 

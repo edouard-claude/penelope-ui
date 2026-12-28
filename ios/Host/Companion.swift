@@ -54,6 +54,7 @@ private struct ViewState: Decodable {
   let runs: [Mission]
   let current: Int
   let tracking: Bool
+  let thread: String?
   let tab: String
 }
 
@@ -77,7 +78,7 @@ enum HostRoute:Equatable{
     case .offline:return "Connexion indisponible."
     case .vps:return "VPS actif · Mac indisponible. Chat et notes partagées restent disponibles."
     case .catchingUp:return "Le Mac rattrape le journal du VPS."
-    case .mac:return "Mac en ligne. Autorise le contrôle dans Pénélope · Voix sur le Mac."
+    case .mac:return "Mac en ligne. Gère les autorisations sur le Mac dans Pénélope → Accès iPhone."
     case .control:return "Mac en ligne · contrôle autorisé"
     }
   }
@@ -124,6 +125,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   @Published var push = "Non connecté"
   @Published var sharing: URL?
   private var pending: String?
+  let chatFollow = ChatFollow()
   private var last: ViewState?
   private var writing: Task<Void, Never>?
   private let center = UNUserNotificationCenter.current()
@@ -224,7 +226,15 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       let limited = method.limited
       let command = limited || method == .command
       guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
-        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":"offline"],in:nil,in:.page,completionHandler:nil)
+        let reason: String
+        switch route {
+        case .unpaired: reason = "pair"
+        case .checking: reason = "checking"
+        case .catchingUp: reason = "catchup"
+        case .mac, .control: reason = "denied"
+        case .vps, .offline: reason = "offline"
+        }
+        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":reason],in:nil,in:.page,completionHandler:nil)
         return
       }
       guard !settings.inFlight else {
@@ -232,28 +242,15 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         return
       }
       if command {commanding=true;consulting=limited}
-      settings.request(packet) { [weak self] response in
+      settings.request(packet, timeoutMs: map["timeout"] as? Int) { [weak self] response in
         self?.web.callAsyncJavaScript("window.penelopeAdmin?.(id,response)",arguments:["id":id,"response":response],in:nil,in:.page,completionHandler:nil)
       }
       return
     }
     if let action = map["sync"] as? [String:Any], let key = map["key"] as? String {
       Task { @MainActor in
-        var body: Any = ["unpaired":true]
-        if let pair = Pair.read(), let token = pair.syncToken {
-          do {
-            var req = URLRequest(url:URL(string:"https://" + Pair.domain + ":8443/v1/sync")!)
-            req.httpMethod = "POST"
-            req.httpBody = try pair.signedRequest(action)
-            req.timeoutInterval = 9
-            req.setValue("application/json", forHTTPHeaderField:"Content-Type")
-            req.setValue("Bearer " + token, forHTTPHeaderField:"Authorization")
-            let (data,response) = try await Pair.transport.data(for:req)
-            if (response as? HTTPURLResponse)?.statusCode == 200 {
-              body = try JSONSerialization.jsonObject(with:data)
-            } else if (response as? HTTPURLResponse)?.statusCode != 401 { body = NSNull() }
-          } catch { body = NSNull() }
-        }
+        let body = await syncRequest(action)
+        observeChat(body, action: action)
         transition(HostRoute(body))
         web.callAsyncJavaScript("window.penelopeResponse?.(key,body)",arguments:["key":key,"body":body],in:nil,in:.page,completionHandler:nil)
       }
@@ -300,6 +297,38 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       Task { await reconcile() }
     }
   }
+  private func syncRequest(_ action: [String: Any]) async -> Any {
+    var body: Any = ["unpaired":true]
+    if let pair = Pair.read(), let token = pair.syncToken {
+      do {
+        var req = URLRequest(url:URL(string:"https://" + Pair.domain + ":8443/v1/sync")!)
+        req.httpMethod = "POST"
+        req.httpBody = try pair.signedRequest(action)
+        req.timeoutInterval = 9
+        req.setValue("application/json", forHTTPHeaderField:"Content-Type")
+        req.setValue("Bearer " + token, forHTTPHeaderField:"Authorization")
+        let (data,response) = try await Pair.transport.data(for:req)
+        if (response as? HTTPURLResponse)?.statusCode == 200 {
+          body = try JSONSerialization.jsonObject(with:data)
+        } else if (response as? HTTPURLResponse)?.statusCode != 401 { body = NSNull() }
+      } catch { body = NSNull() }
+    }
+    return body
+  }
+
+  private func observeChat(_ body: Any, action: [String: Any]) {
+    let reading = UIApplication.shared.applicationState == .active && last?.tab == "chat"
+    chatFollow.receive(body, action: action, track: track, alerts: alerts, visible: reading ? last?.thread : nil)
+  }
+
+  func refreshChat() async {
+    guard (track || alerts), chatFollow.needsRefresh() else { return }
+    let action = ["op": "poll"]
+    let body = await syncRequest(action)
+    guard !Task.isCancelled else { return }
+    observeChat(body, action: action)
+  }
+
   func save() {
     guard let last else { return }
     do {
@@ -326,7 +355,10 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     guard url.scheme == "penelope" else { return }
     switch url.host {
     case "run": if let id = Int(url.lastPathComponent), id >= 0 { navigate("run:\(id)") }
-    case "chat", "new", "missions", "workflows", "memory", "rules", "inbox": navigate(url.host!)
+    case "chat":
+      let thread = url.lastPathComponent
+      navigate(ChatStatus.validThread(thread) ? "thread:\(thread)" : "chat")
+    case "new", "missions", "workflows", "memory", "rules", "inbox": navigate(url.host!)
     default: break
     }
   }
@@ -388,6 +420,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     Task { await reconcile() }
   }
   func reconcile() async {
+    chatFollow.reconcile(track: track, alerts: alerts)
     let runs: [Mission]
     if let last {
       runs = last.runs
@@ -427,6 +460,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   func background() async {
     save()
     guard track || alerts else { return }
+    chatFollow.background { [weak self] in await self?.refreshChat() }
     let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
     request.earliestBeginDate = Date().addingTimeInterval(900)
     do {

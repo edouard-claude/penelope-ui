@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data
   ) {
     // Le jeton ne quitte pas le téléphone tant que le Mac n’est pas appairé.
-    Companion.shared.push = "APNs enregistré · Mac non appairé"
+    Companion.shared.push = "Alertes locales · Push distant non configuré"
   }
   func application(
     _ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error
@@ -52,6 +52,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
   ) async {
     if response.notification.request.identifier == "local-test" {
       await MainActor.run { Companion.shared.navigate("missions") }
+      return
+    }
+    if let thread = response.notification.request.content.userInfo["thread"] as? String,
+       ChatStatus.validThread(thread) {
+      await MainActor.run { Companion.shared.navigate("thread:\(thread)") }
       return
     }
     let id = response.notification.request.content.userInfo["run"] as? Int
@@ -159,7 +164,7 @@ struct Preferences: View {
           )
           .disabled(!ActivityAuthorizationInfo().areActivitiesEnabled)
           if host.track {
-            Text("Activités en cours : \(Activity<RunAttributes>.activities.count)")
+            Text("Activités en cours : \(Activity<RunAttributes>.activities.count + Activity<ChatAttributes>.activities.count)")
               .accessibilityIdentifier("live-count")
           }
           if host.alerts {
@@ -172,7 +177,7 @@ struct Preferences: View {
           Text("Suivi")
         } footer: {
           Text(
-            "Seuls le numéro de mission et son état apparaissent sur l’écran verrouillé. Les décisions se prennent dans l’app."
+            "Suis les réponses et les missions sur la Dynamic Island et l’écran verrouillé. Le contenu reste privé. Les alertes locales peuvent attendre la réouverture de l’app."
           )
         }
         Section("Connexion") {
@@ -291,7 +296,7 @@ struct MobileRoot: View {
           host.save()
           Task { await host.background() }
         }
-        if p == .active { Task { await host.reconcile() } }
+        if p == .active { host.chatFollow.stop(); Task { await host.reconcile() } }
       }
       .overlay {
         if phase != .active || !host.ready {
@@ -306,6 +311,7 @@ struct PenelopeApp: App {
   var body: some Scene {
     WindowGroup { MobileRoot(host: Companion.shared) }
       .backgroundTask(.appRefresh("app.penelope.companion.refresh")) {
+        await Companion.shared.refreshChat()
         await Companion.shared.reconcile()
       }
   }

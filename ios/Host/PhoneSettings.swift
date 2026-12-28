@@ -47,7 +47,7 @@ final class PhoneSettings {
     close()
   }
 
-  func request(_ packet:[String:Any], reply:@escaping ([String:Any])->Void) {
+  func request(_ packet:[String:Any], timeoutMs: Int? = nil, reply:@escaping ([String:Any])->Void) {
     guard callback == nil else {reply(["error":"busy"]);return}
     guard UIApplication.shared.applicationState == .active,
       var data = try? JSONSerialization.data(withJSONObject:packet),data.count <= 262144
@@ -90,9 +90,13 @@ final class PhoneSettings {
     if (packet["params"] as? [String:Any])?["background"] as? Bool == true,
        Date() >= authorizedUntil { finish(["error":"auth"]); return }
     let document = (packet["params"] as? [String:Any])?["name"] as? String == "mien"
-    DispatchQueue.main.asyncAfter(deadline:.now() + (document ? 770 : 22)){[weak self] in
+    // Le canal ICE peut prendre 18 s. La lecture laisse ensuite du temps à Face ID.
+    // Le pont renvoie une erreur avant l’expiration de la promesse WebKit.
+    let budget = min(max(timeoutMs ?? 25_000, 25_000), 48_000)
+    let deadline: TimeInterval = document ? 770 : TimeInterval(budget - 3_000) / 1000
+    DispatchQueue.main.asyncAfter(deadline:.now() + deadline){[weak self] in
       guard let self, self.generation == current, self.callback != nil else { return }
-      self.fail(self.pending == nil ? "timeout":"offline")
+      self.fail(self.ready ? "timeout" : "link")
     }
     if link == nil { connect(pair) }
     else if ready {authenticate()}
@@ -170,7 +174,7 @@ final class PhoneSettings {
     }
     remote.error={ [weak self,weak remote] _ in
       guard let self,let remote,self.link === remote else{return}
-      self.fail("offline")
+      self.fail("link")
     }
     remote.input={ [weak self,weak remote] data in
       guard let self,let remote,self.link === remote,self.callback != nil,self.pending == nil,self.auth == nil else{return}
@@ -186,9 +190,9 @@ final class PhoneSettings {
       }
     }
     remote.start()
-    DispatchQueue.main.asyncAfter(deadline:.now()+10){[weak self,weak remote] in
-      guard let self,let remote,self.link === remote,!self.ready else{return}
-      self.fail("offline")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self, weak remote] in
+      guard let self, let remote, self.link === remote, !self.ready else { return }
+      self.fail("link")
     }
   }
   private func flush(){

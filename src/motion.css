@@ -98,3 +98,12 @@
 .contextMeter.unknown .contextArc{background:none;border:2px dashed var(--mut);opacity:.65}
 .row.contextMeter .contextArc{width:32px;height:32px}
 @media(max-width:390px){#shell .composer .routeLabel{flex:0 1 auto;min-width:0;padding-inline:3px}#shell .composer .routeLabel .cut{min-width:0}}
+
+.chatSignal{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;margin-inline-end:2px;background:#439c83}
+.chatSignal.warning{background:#df9643;border-radius:2px;transform:rotate(45deg)}
+.chatSignal.waiting{background:transparent;border:1.5px solid currentColor;box-sizing:border-box}
+.chatSignal.working,.chatSignal.other{background:var(--purple,#9981eb)}
+@media(prefers-reduced-motion:no-preference){
+ .chatSignal.working,.chatSignal.waiting{animation:chatSignalPulse 1.5s ease-in-out infinite}
+}
+@keyframes chatSignalPulse{50%{opacity:.42}}

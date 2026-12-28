@@ -31,7 +31,7 @@ mv -f "$bin/Voix.new" "$bin/Voix"
 cat >"$helper/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Pénélope Voix</string>
+<key>CFBundleName</key><string>Pénélope Accès iPhone</string>
 <key>CFBundleExecutable</key><string>Voix</string>
 <key>CFBundleIdentifier</key><string>local.penelope.atelier.voix</string>
 <key>CFBundlePackageType</key><string>APPL</string>

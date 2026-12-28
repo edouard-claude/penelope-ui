@@ -14,7 +14,7 @@ Le sélecteur de secours est propre au fil. Les deux clients partagent le choix 
 | VPS actif | Seul le VPS répond | Chat, notes partagées, choix du secours |
 | Reprise | Mac en retard ou tour VPS en cours | Attente du rattrapage avant contrôle |
 | Mac en ligne | Journal rattrapé et services locaux disponibles | Chat local prioritaire |
-| Contrôle autorisé | Mac en ligne, accès iPhone actif et autorisation explicite dans Pénélope Voix | Réglages et commandes via WebRTC |
+| Contrôle autorisé | Mac en ligne, accès iPhone actif et autorisation explicite dans Pénélope → Accès iPhone | Réglages et commandes via WebRTC |
 
 Sur le Mac, l’autorisation de pilotage expire à l’arrêt de l’accès. Le processus Voix renouvelle un témoin local après un ping de signalisation réussi, toutes les quatre secondes. Le worker ignore un témoin vieux de onze secondes. Le Mac vérifie aussi l’autorisation à réception de chaque demande. La signalisation ne suffit pas à prouver que le canal WebRTC est utilisable. Le téléphone établit ce canal avant Face ID, avec dix secondes pour la connexion et vingt-deux secondes pour la requête complète. Une perte du contrôle ferme le panneau. Les modifications de réglages ne sont jamais rejouées.
 
@@ -26,7 +26,7 @@ Le catalogue des commandes provient directement de la bibliothèque Rust `penelo
 
 Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Un nom inconnu reste modifiable. Les alias français comme `/contexte`, `/statut` et `/titre` suivent les mêmes règles que leurs commandes d’origine.
 
-Sur le Mac, dans **Voix**, coche **Autoriser les consultations** pour lire depuis l’iPhone appairé le contexte, le statut, la consommation, le budget, le mode et les heures silencieuses. Cette option est désactivée au démarrage et s’arrête avec l’accès. L’application demande une validation biométrique pour chaque consultation limitée. Le Mac vérifie les commandes et filtre les données renvoyées. Les autres appels au moteur nécessitent **Autoriser les réglages de l’iPhone**. Un fil sans session Mac ne produit aucune statistique de contexte.
+Sur le Mac, dans **Accès iPhone**, coche **Autoriser les consultations** pour lire depuis l’iPhone appairé le contexte, le statut, la consommation, le budget, le mode et les heures silencieuses. Ce choix est conservé dans le trousseau pour cet iPhone. L’application demande une validation biométrique pour chaque consultation limitée. Le Mac vérifie les commandes et filtre les données renvoyées. Les autres appels au moteur nécessitent **Autoriser les réglages de l’iPhone**. Un fil sans session Mac ne produit aucune statistique de contexte.
 
 ## Référence mobile et bureau
 
@@ -58,7 +58,7 @@ Sur le Mac, dans **Voix**, coche **Autoriser les consultations** pour lire depui
 
 Le bouton **+** ouvre la caméra, le sélecteur de photos et vidéos, les fichiers ou les notes. Le sélecteur système ne transmet que la sélection. La caméra demande son autorisation à la première utilisation. Le brouillon conserve une pièce jointe en mémoire, jusqu’à 25 Mo. La croix la retire avant envoi.
 
-Sur le Mac, activer **Autoriser le dépôt de fichiers** dans Pénélope Voix pour l’iPhone associé. Face ID valide chaque nouveau transfert. Le dépôt reste indépendant des réglages et des consultations. Le fichier circule entre les deux applications via WebRTC et le Mac le conserve sous `~/Library/Application Support/PenelopeSync/attachments/<fil>`. La limite est de 512 Mio par fil. Supprimer une conversation ne supprime pas les fichiers déposés. Les transferts incomplets de plus d’une heure sont nettoyés au prochain dépôt du fil.
+Sur le Mac, activer **Autoriser le dépôt de fichiers** dans Pénélope → Accès iPhone pour l’iPhone associé. Face ID valide chaque nouveau transfert. Le dépôt reste indépendant des réglages et des consultations. Le fichier circule entre les deux applications via WebRTC et le Mac le conserve sous `~/Library/Application Support/PenelopeSync/attachments/<fil>`. La limite est de 512 Mio par fil. Supprimer une conversation ne supprime pas les fichiers déposés. Les transferts incomplets de plus d’une heure sont nettoyés au prochain dépôt du fil.
 
 Le Mac doit être actif à l’envoi. Le journal partagé contient le nom et la référence du fichier, ainsi que la conversation, y compris les réponses susceptibles de citer ses extraits. Le VPS n’a pas le fichier original. Le worker Mac appelle `penelope-inspect`, installé par `tools/macos.sh` ou séparément par `tools/inspect.sh`. Le traitement extrait au plus 18 000 octets de texte, jusqu’à 20 pages PDF avec OCR des quatre premières si nécessaire. Pour une photo, Vision fournit le texte détecté et des indices de classification. Pour une vidéo, l’analyse porte sur quatre images sans la bande sonore.
 
@@ -68,7 +68,7 @@ Sous les nouvelles réponses, toucher la durée et le total de tokens pour consu
 
 ## Approbations sur iPhone
 
-Dans **Pénélope Voix** sur le Mac, activer **Autoriser les décisions de l’iPhone** pour la durée de la liaison. Les réglages, les consultations et le dépôt restent indépendants.
+Dans **Pénélope → Accès iPhone** sur le Mac, activer **Approbations avec Face ID**. Les réglages, les consultations et le dépôt restent indépendants.
 
 Quand le Mac est disponible, la sonde de présence actualise le nombre de demandes actives des fils associés. **Voir** au-dessus du message ou `/approvals` ouvre les cartes de tous ces fils, y compris celles apparues après une première décision. Une carte dans l’historique peut déjà être expirée. Seul le moteur connaît son état actuel.
 

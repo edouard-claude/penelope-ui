@@ -15,7 +15,7 @@ pub async fn call(method: &'static str, params: Value) -> Result<Value, &'static
             };
             const expire=setTimeout(()=>finish({error:"timeout"}),timeout);
             pending.set(request.id, finish);
-            window.webkit.messageHandlers.penelope.postMessage({admin:request});
+            window.webkit.messageHandlers.penelope.postMessage({admin:request,timeout});
         });
         dioxus.send(response);
     "#,

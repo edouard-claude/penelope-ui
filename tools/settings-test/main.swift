@@ -65,7 +65,7 @@ phone.input={data in
     if let context=response["result"] as? [String:Any] {
       precondition(context["session"] == nil && context["text"] == nil && context["window_known"] != nil)
       print("OK · contexte réel filtré")
-    } else { precondition(response["error"] as? String == "noSession") }
+    } else { preconditionFailure("Le fil associé doit renvoyer son contexte") }
     phase=8;send("ui.read","mcp.connected")
   case 8:
     precondition(response["result"] is [String])

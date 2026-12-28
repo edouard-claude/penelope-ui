@@ -86,6 +86,13 @@ pub(super) fn use_apple(mut state: Store) {
                 }
                 "atelier" => a.nav(Atelier),
                 "chat" => a.nav(Chat),
+                route if route.starts_with("thread:") => {
+                    if let Some(i) = a.threads.iter().position(|t| t.session == route[7..]) {
+                        a.thread(i);
+                    } else {
+                        a.nav(Chat);
+                    }
+                }
                 "missions" => a.nav(Missions),
                 "workflows" => a.nav(Library),
                 "memory" => a.nav(Memory),
@@ -128,7 +135,7 @@ pub(super) fn use_apple(mut state: Store) {
         let Ok(snapshot) = serde_json::to_string(&*a) else {
             return;
         };
-        let message = serde_json::json!({"tab":tab,"snapshot":snapshot,"runs":runs,"current":a.ri,"tracking":a.page==Live});
+        let message = serde_json::json!({"tab":tab,"thread":a.threads[a.ti].session,"snapshot":snapshot,"runs":runs,"current":a.ri,"tracking":a.page==Live});
         let task = document::eval(
             "window.webkit.messageHandlers.penelope.postMessage(await dioxus.recv());",
         );

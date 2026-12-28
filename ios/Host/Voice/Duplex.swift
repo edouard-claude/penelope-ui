@@ -29,6 +29,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       revokeMacAccess()
     #else
       if Pair.forget() {
+        Companion.shared.chatFollow.reset()
         paired = false
         status = "Association supprimée"
       } else {
@@ -93,19 +94,8 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     var registration: Task<Void, Never>?
     var revocation: Task<Void, Never>?
     @Published var revoking = LocalTrust.shared.pending
-    @Published var voiceEnabled = false {
-      didSet {
-        if !voiceEnabled, remote != nil, bridge != nil {
-          bridge?.stop()
-          bridge = nil
-          remote?.denyVoice()
-        }
-      }
-    }
-    @Published var mcpEnabled = false
-    @Published var decisionsEnabled = false
-    @Published var depositsEnabled = false
-    @Published var readsEnabled = false
+    @Published var access = Pair.Access()
+    @Published var accessError: String?
     @Published var adminEnabled = false { didSet { if !adminEnabled {remote?.expireLease()} } }
     var admin: MacSettings?
   #else
@@ -339,11 +329,8 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func stop(_ reason: String = "Micro coupé") {
     generation = UUID()
     #if os(macOS)
-    voiceEnabled = false
-    mcpEnabled = false
-    decisionsEnabled = false
-    depositsEnabled = false
-    readsEnabled = false
+    access = Pair.Access()
+    accessError = nil
     adminEnabled = false
     admin = nil
     #else

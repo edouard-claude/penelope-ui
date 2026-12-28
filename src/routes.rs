@@ -1,5 +1,42 @@
 use super::*;
+use penelope_companion::chat_status::ChatStatus;
 pub use penelope_companion::live::host;
+
+fn tone(status: ChatStatus) -> &'static str {
+    use ChatStatus::*;
+    match status {
+        Ready => "ready",
+        Unconfirmed | Expired | Offline => "warning",
+        Running | Resuming => "working",
+        BusyElsewhere => "other",
+        _ => "waiting",
+    }
+}
+
+#[component]
+pub fn StatusButton() -> Element {
+    let mut s = store();
+    let a = s.read();
+    let status = a.chat_status(catalog::now());
+    let engine = host(&a);
+    let label = match status {
+        ChatStatus::Ready | ChatStatus::BusyElsewhere => engine,
+        ChatStatus::Resuming => "Reprise…",
+        ChatStatus::CatchingUp => "Synchro…",
+        _ => status.label(),
+    };
+    let description = format!("{engine} · {} · {}", status.label(), status.detail());
+    let color = tone(status);
+    rsx! {
+        button{class:"routeLabel",aria_label:format!("{description} Moteur et secours"),title:description,
+            onclick:move |_|s.write().modal=Some("router".into()),
+            i{class:"chatSignal {color}",aria_hidden:"true"}
+            span{class:"cut",role:"status",aria_live:"polite","{label}"}
+            Icon{name:"chevron-down"}
+        }
+    }
+}
+
 #[component]
 pub fn Picker(initial: String) -> Element {
     let mut s = store();
@@ -13,14 +50,14 @@ pub fn Picker(initial: String) -> Element {
     let selected = a.link.models.get(&session);
     let ready = a.link.fallback_ready();
     let options = data.search(&query());
+    let activity = a.chat_status(catalog::now());
+    let color = tone(activity);
     rsx! {
-        div{class:"row", Icon{name:"monitor"} strong{{host(&a)}} span{class:"grow"}small{"Sync · {a.link.status}"}}
-        p{class:"sub",match a.link.presence["state"].as_str(){
-            Some("mac")=>"Le Mac traite les messages. Le VPS prend le relais uniquement si le Mac devient indisponible.",
-            Some("vps")=>"Mac indisponible. Le VPS utilise OpenRouter avec le contexte du fil. Retour automatique au Mac après synchronisation.",
-            Some("catchup")=>"Le Mac rattrape le journal du VPS avant de reprendre la main.",
-            _=>"Le Mac est prioritaire dès que sa disponibilité est confirmée.",
-        }}
+        div{class:"row", Icon{name:"monitor"} strong{{host(&a)}} span{class:"grow"}i{class:"chatSignal {color}",aria_hidden:"true"}small{{activity.label()}}}
+        p{class:"sub",role:"status",{activity.detail()}}
+        if a.link.presence["state"]=="vps" {
+            p{class:"sub","OpenRouter prend le relais jusqu’au retour du Mac."}
+        }
         div{class:"label","Modèle de secours du VPS"}
         if let Some(id)=selected{p{class:"purple","{id}"}}
         button{disabled:!ready,class:if selected.is_none(){"routeOption selected"}else{"routeOption"},onclick:move |_|{

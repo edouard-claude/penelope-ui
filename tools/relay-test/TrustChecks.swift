@@ -17,6 +17,13 @@ enum TrustChecks {
     precondition((try? Pair.scan(v1)) == nil && old.code.isEmpty && old.token != pair.token)
     let restored = try JSONDecoder().decode(Pair.self, from: JSONEncoder().encode(old))
     precondition(restored.macPublic == nil && restored.token == old.token)
+    precondition(restored.access == nil && host.access == nil)
+    var configured = host
+    configured.access = Pair.Access(reads: true, decisions: true)
+    let saved = try JSONEncoder().encode(configured)
+    let reopened = try JSONDecoder().decode(Pair.self, from: saved)
+    precondition(reopened.access == Pair.Access(reads: true, decisions: true))
+    precondition(reopened.code == host.code && pair.access == nil)
     let challenge = Envelope(challenge: UUID(), phase: .pair)
     let unsigned = Envelope(challenge: challenge.challenge)
     precondition((try? host.seal(unsigned)) == nil)

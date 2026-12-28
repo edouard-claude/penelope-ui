@@ -188,7 +188,7 @@ pub fn Composer() -> Element {
                 }
                 span { class: "grow" }
                 if !a.threads[i].posts.is_empty(){context_meter::Ring{}}
-                button{class:"routeLabel",aria_label:format!("{} · Moteur et secours",routes::host(&a)),title:"Moteur actif et modèle de secours",onclick:move |_|s.write().modal=Some("router".into()),span{class:"cut",{routes::host(&a)}}Icon{name:"chevron-down"}}
+                routes::StatusButton{}
                 Btn {
                     icon: "arrow-up",
                     tip: "Envoyer",
@@ -231,7 +231,7 @@ pub fn ChatView() -> Element {
                         if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
                         for item in [id]{crate::approvals::Inbox{key:"{d.session}-{item}",id:item.to_string(),thread:d.session.clone(),preview:crate::approvals::preview(&p.answer)}}
                     }else{crate::markdown::Answer{text:p.answer.clone()}}
-                    if p.expired {
+                    if p.expired || p.delivery == penelope_companion::chat_status::Delivery::Uncertain {
                         button{class:"outline",disabled:!d.draft.is_empty(),onclick:{
                             let text=p.question.clone();
                             move |_|{let mut a=s.write();if a.threads[i].draft.is_empty(){a.threads[i].draft=text.clone();}}

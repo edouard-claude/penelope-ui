@@ -2,6 +2,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 ./tools/decision-test/check.sh
+swiftc ios/Shared/ChatStatus.swift tools/chat-test/main.swift -o target/chat-test
+target/chat-test
 ./tools/rtc.sh
 lib="$PWD/target/rtc/WebRTC.xcframework"
 rtc="$lib/macos-x86_64_arm64"

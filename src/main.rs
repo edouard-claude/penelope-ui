@@ -609,13 +609,13 @@ fn VoiceButton() -> Element {
     let label = if missing() {
         "Lancer tools/macos.sh"
     } else {
-        "Voix"
+        "Accès iPhone"
     };
     rsx! {
         Btn {
             icon: "activity",
             label,
-            tip:"Dialogue vocal sur Mac ou iPhone",
+            tip:"Accès iPhone, autorisations et dialogue vocal",
             onclick: move |_| {
                 missing.set(!open_voice(false));
             }

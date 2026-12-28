@@ -1,6 +1,31 @@
 import Foundation
 
 extension Duplex {
+  func setAccess(_ key: WritableKeyPath<Pair.Access, Bool>, enabled: Bool) {
+    guard !revoking, !LocalTrust.shared.pending, let remote,
+      let phone = remote.decisionPair.phone, var pair = Pair.read(),
+      pair.phone == phone, pair.host == remote.decisionPair.host
+    else {
+      accessError = "Association indisponible. Modification non enregistrée."
+      return
+    }
+    var next = pair.access ?? Pair.Access()
+    next[keyPath: key] = enabled
+    pair.access = next
+    do {
+      try pair.save()
+      accessError = nil
+      access = next
+      if !next.voice, bridge != nil {
+        bridge?.stop()
+        bridge = nil
+        remote.denyVoice()
+      }
+    } catch {
+      accessError = "Échec du trousseau. Modification non enregistrée."
+    }
+  }
+
   func restoreAccess() {
     if LocalTrust.shared.pending {
       retryRevocation()
@@ -72,7 +97,10 @@ extension Duplex {
       guard let self, let pin = value.phone, !self.revoking,
         !LocalTrust.shared.pending
       else { throw URLError(.userAuthenticationRequired) }
-      try value.save()
+      var fresh = value
+      fresh.access = nil
+      try fresh.save()
+      self.access = Pair.Access()
       try LocalTrust.shared.publish(pin)
       self.paired = true
       self.qr = ""
@@ -83,6 +111,7 @@ extension Duplex {
         stop("Impossible de publier la clé de l’iPhone")
         return
       }
+      access = pair.access ?? Pair.Access()
       register(pair)
     }
     link.allowControl = { [weak self] in self?.adminEnabled == true }
@@ -101,7 +130,7 @@ extension Duplex {
         self.admin = MacSettings(link)
         return
       }
-      guard self.voiceEnabled else {
+      guard self.access.voice else {
         self.status = "iPhone associé · voix non autorisée"
         link.denyVoice()
         return
@@ -120,9 +149,9 @@ extension Duplex {
       guard let self, let link else { return }
       if link.settings {
         self.admin?.receive(
-          data, allowed: self.adminEnabled, reads: self.readsEnabled,
-          deposits: self.depositsEnabled, decisions: self.decisionsEnabled, mcp: self.mcpEnabled)
-      } else if self.voiceEnabled {
+          data, allowed: self.adminEnabled, reads: self.access.reads,
+          deposits: self.access.deposits, decisions: self.access.decisions, mcp: self.access.mcp)
+      } else if self.access.voice {
         self.bridge?.write(data)
       }
     }
