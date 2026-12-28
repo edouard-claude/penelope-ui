@@ -11,13 +11,29 @@ fi
 test -s ios/Web/index.html
 ./tools/native.sh simulator
 xcodegen generate --spec ios/project.yml
-runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys
-available = [r for r in json.load(sys.stdin)["runtimes"]
-             if r["isAvailable"] and r["name"].startswith("iOS 27.")]
-if not available:
-    sys.exit("Aucun simulateur iOS 27 disponible. Vérifier la sélection de Xcode.")
-print(max(available, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"])')
-sim=$(xcrun simctl create Penelope-Consent com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
+# Le runtime le plus récent de l’image peut dépasser le SDK de Xcode actif.
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+sim=$(xcrun simctl list runtimes -j | python3 -c '
+import json, subprocess, sys
+def version(value):
+    return tuple(map(int, value.split(".")))[:2]
+
+sdk = version(sys.argv[1])
+runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"]
+            and r["name"].startswith("iOS 27.") and version(r["version"]) <= sdk]
+for runtime in sorted(runtimes, key=lambda r: version(r["version"]), reverse=True):
+    for device in runtime["supportedDeviceTypes"]:
+        if device["productFamily"] != "iPhone":
+            continue
+        print(runtime["name"], device["name"], file=sys.stderr)
+        result = subprocess.run(["xcrun", "simctl", "create", "Penelope-Consent",
+                                 device["identifier"], runtime["identifier"]],
+                                stdout=subprocess.PIPE, text=True)
+        if result.returncode == 0:
+            print(result.stdout.strip())
+            sys.exit(0)
+sys.exit("Aucun simulateur iPhone compatible avec iOS 27 et le SDK " + sys.argv[1])
+' "$sdk")
 trap 'xcrun simctl delete "$sim"' EXIT
 xcrun simctl bootstatus "$sim" -b
 xcodebuild -quiet -project ios/Penelope.xcodeproj -scheme Penelope \
