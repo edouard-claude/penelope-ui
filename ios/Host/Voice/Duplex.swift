@@ -23,7 +23,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   @Published var qr = ""
   @Published var verification = ""
   private var waitingForAudio: UUID?
-  func revoke() {
+  @MainActor func revoke() {
     stop()
     #if os(macOS)
       revokeMacAccess()
