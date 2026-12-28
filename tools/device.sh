@@ -8,6 +8,7 @@ CARGO_TARGET_DIR="$PWD/target/apple" "$HOME/.cargo/bin/dx" build --release --pla
 mkdir -p ios/Web
 rsync -a --delete target/apple/dx/penelope-ui/release/web/public/ ios/Web/
 ./tools/rtc.sh
+./tools/native.sh device
 xcodegen generate --spec ios/project.yml
 xcodebuild -quiet -project ios/Penelope.xcodeproj -scheme Penelope -configuration Release \
   -destination "platform=iOS,id=$DEVICE_ID" -derivedDataPath "$PWD/target/device" \

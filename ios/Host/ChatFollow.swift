@@ -5,21 +5,26 @@ import UserNotifications
 @MainActor
 final class ChatFollow {
   private static let key = "chat-follow-v1"
-  private var watch =
-    UserDefaults.standard.data(forKey: key)
-    .flatMap { try? JSONDecoder().decode(ChatWatch.self, from: $0) } ?? ChatWatch()
+  private var snapshot = UserDefaults.standard.data(forKey: key) ?? Data()
+  private var pending = Set<String>()
   private var task: Task<Void, Never>?
   private var ticket = UIBackgroundTaskIdentifier.invalid
 
-  private func save() {
-    UserDefaults.standard.set(try? JSONEncoder().encode(watch), forKey: Self.key)
+  init() {
+    apply(chatStep(snapshot))
   }
 
-  private var pending: Bool { watch.entries.values.contains { !$0.finished } }
+  private func apply(_ step: ChatStep) {
+    pending = Set(step.pending)
+    guard snapshot != step.snapshot else { return }
+    snapshot = step.snapshot
+    UserDefaults.standard.set(snapshot, forKey: Self.key)
+  }
 
   func reset() {
     stop()
-    watch = ChatWatch()
+    snapshot = Data()
+    pending.removeAll()
     UserDefaults.standard.removeObject(forKey: Self.key)
     let center = UNUserNotificationCenter.current()
     Task {
@@ -32,7 +37,7 @@ final class ChatFollow {
 
   private func closeObsolete(track: Bool) {
     for activity in Activity<ChatAttributes>.activities
-    where !track || watch.entries[activity.attributes.id]?.finished != false {
+    where !track || !pending.contains(activity.attributes.id) {
       Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
   }
@@ -42,8 +47,7 @@ final class ChatFollow {
       reset()
       return
     }
-    watch.prune()
-    save()
+    apply(chatStep(snapshot))
     closeObsolete(track: track)
   }
 
@@ -51,30 +55,31 @@ final class ChatFollow {
     guard track || alerts, let response = body as? [String: Any],
       let turns = response["turns"] as? [[String: Any]]
     else { return }
-    watch.prune()
-    let started = watch.start(action)
-    let updates = turns.compactMap { watch.finish($0) }
-    if started != nil || !updates.isEmpty { save() }
-    for (id, thread, status) in updates {
+    let step = chatStep(snapshot, action: action, turns: turns, visible: visible, alerts: alerts)
+    apply(step)
+    for update in step.notices {
+      guard let status = ChatStatus(rawValue: update.status) else { continue }
+      let id = update.id
+      let thread = update.thread
       for activity in Activity<ChatAttributes>.activities where activity.attributes.id == id {
         let policy: ActivityUIDismissalPolicy =
-          visible == thread ? .immediate : .after(Date().addingTimeInterval(30))
+          update.immediate ? .immediate : .after(Date().addingTimeInterval(30))
         Task {
           await activity.end(
             ActivityContent(state: status, staleDate: nil), dismissalPolicy: policy)
         }
       }
-      guard alerts, visible != thread else { continue }
+      guard update.alert else { continue }
       let content = UNMutableNotificationContent()
       content.title = "Pénélope"
       content.body = status.label
       content.threadIdentifier = thread
       content.userInfo = ["thread": thread]
-      if status == .approval || status == .question { content.sound = .default }
+      if update.sound { content.sound = .default }
       UNUserNotificationCenter.current().add(
         UNNotificationRequest(identifier: "chat." + id, content: content, trigger: nil))
     }
-    guard track, let id = started, let entry = watch.entries[id], !entry.finished,
+    guard track, let entry = step.started,
       ActivityAuthorizationInfo().areActivitiesEnabled,
       UIApplication.shared.applicationState == .active
     else { return }
@@ -82,7 +87,7 @@ final class ChatFollow {
     let content = ActivityContent(
       state: ChatStatus.thinking, staleDate: Date().addingTimeInterval(120))
     if (try? Activity.request(
-      attributes: ChatAttributes(id: id, thread: entry.thread), content: content, pushType: nil))
+      attributes: ChatAttributes(id: entry.id, thread: entry.thread), content: content, pushType: nil))
       != nil
     {
       for activity in old { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
@@ -98,19 +103,19 @@ final class ChatFollow {
     }
   }
 
-  // Finish only an existing turn within the short grace period granted by iOS.
+  // iOS accorde un court délai pour terminer un tour déjà en cours.
   func background(refresh: @escaping @MainActor () async -> Void) {
     stop()
-    guard pending, UIApplication.shared.applicationState != .active else { return }
+    guard !pending.isEmpty, UIApplication.shared.applicationState != .active else { return }
     ticket = UIApplication.shared.beginBackgroundTask(withName: "Pénélope Chat") { [weak self] in
       self?.stop()
     }
     guard ticket != .invalid else { return }
     task = Task {
       let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-      while !Task.isCancelled && pending && ContinuousClock.now < deadline {
+      while !Task.isCancelled && !pending.isEmpty && ContinuousClock.now < deadline {
         try? await Task.sleep(for: .seconds(3))
-        guard !Task.isCancelled, pending else { break }
+        guard !Task.isCancelled, !pending.isEmpty else { break }
         await refresh()
       }
       if !Task.isCancelled { stop() }
@@ -118,7 +123,7 @@ final class ChatFollow {
   }
 
   func needsRefresh() -> Bool {
-    watch.prune()
-    return pending
+    apply(chatStep(snapshot))
+    return !pending.isEmpty
   }
 }

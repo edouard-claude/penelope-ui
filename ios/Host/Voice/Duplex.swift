@@ -15,7 +15,6 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   private var generation = UUID()
   private var engine: AVAudioEngine?
   private var player: AVAudioPlayer?
-  private var sounds = [Data]()
   var packets = Packets()
   private var transport: Stream?
   var remote: RemoteLink?
@@ -171,31 +170,26 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   }
   func receive(_ data: Data) {
     do {
-      var events = [(UInt8, Data)]()
-      try packets.read(data) { events.append(($0, $1)) }
-      for (kind, body) in events where active {
-        switch kind {
-        case 86: stop("Sur le Mac, active « Autoriser la voix » puis relance l’appel.")
-        case 88: stop("Vérifie le daemon et les modèles vocaux sur le Mac")
-        case 82:
+      guard let events = packets.feed(chunk: data) else { throw URLError(.cannotParseResponse) }
+      for event in events where active {
+        switch event {
+        case .denied: stop("Sur le Mac, active « Autoriser la voix » puis relance l’appel.")
+        case .unavailable: stop("Vérifie le daemon et les modèles vocaux sur le Mac")
+        case .ready:
           waitingForAudio = nil
           if listening { status = "À l’écoute" } else { requestMic() }
-        case 83:
+        case .speech:
           cut()
-          status = "Je t’écoute"  // S
-        case 84: status = "Réflexion…"  // T
-        case 87:  // W
-          guard sounds.count < 32 else { throw URLError(.dataLengthExceedsMaximum) }
-          sounds.append(body)
-          try playNext()
-        case 68: if player == nil { status = "À l’écoute" }  // D
-        case 69:
+          status = "Je t’écoute"
+        case .thinking: status = "Réflexion…"
+        case .play(let wav): try play(wav)
+        case .done: if player == nil { status = "À l’écoute" }
+        case .failed:
           cut()
-          status = "Tour en échec · réessaie"  // E
-        case 76:
+          status = "Tour en échec · réessaie"
+        case .tooLong:
           cut()
-          status = "Prise trop longue · 30 s maximum"  // L
-        default: throw URLError(.cannotParseResponse)
+          status = "Prise trop longue · 30 s maximum"
         }
       }
     } catch { stop("Réponse audio illisible") }
@@ -203,15 +197,9 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func cut() {
     player?.stop()
     player = nil
-    sounds.removeAll()
   }
-  private func playNext() throws {
-    guard player == nil else { return }
-    guard !sounds.isEmpty else {
-      status = "À l’écoute"
-      return
-    }
-    let next = try AVAudioPlayer(data: sounds.removeFirst())
+  private func play(_ wav: Data) throws {
+    let next = try AVAudioPlayer(data: wav)
     player = next
     next.delegate = self
     guard next.play() else { throw URLError(.cannotDecodeContentData) }
@@ -220,7 +208,11 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   func audioPlayerDidFinishPlaying(_ audio: AVAudioPlayer, successfully ok: Bool) {
     guard player === audio else { return }
     player = nil
-    do { try playNext() } catch { stop("Lecture impossible") }
+    guard let next = packets.finished() else {
+      status = "À l’écoute"
+      return
+    }
+    do { try play(next) } catch { stop("Lecture impossible") }
   }
   private func requestMic() {
     let id = generation

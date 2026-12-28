@@ -58,18 +58,12 @@ private struct ViewState: Decodable {
   let tab: String
 }
 
-enum HostRoute:Equatable{
-  case checking, unpaired, offline, vps, catchingUp, mac, control
-  init(_ body:Any){
-    guard let result=body as? [String:Any] else{self = .offline;return}
-    if result["unpaired"] as? Bool == true{self = .unpaired;return}
-    let info=result["presence"] as? [String:Any]
-    switch info?["state"] as? String {
-    case "mac": self=info?["control"] as? Bool == true ? .control : .mac
-    case "catchup":self = .catchingUp
-    case "vps":self = .vps
-    default:self = .offline
-    }
+extension HostRoute {
+  init(_ body: Any) {
+    let result = body as? [String: Any]
+    let info = result?["presence"] as? [String: Any]
+    self = hostRoute(unpaired: result?["unpaired"] as? Bool == true,
+                     state: info?["state"] as? String ?? "", control: info?["control"] as? Bool == true)
   }
   var caption:String{
     switch self {
@@ -101,7 +95,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   private func transition(_ next:HostRoute){
     expiry?.cancel()
     if route != next{ route=next }
-    if next != .control && (controlling || (commanding && !(consulting && next == .mac))){
+    if closesSettings(route: next, controlling: controlling, commanding: commanding, consulting: consulting) {
       endSettings()
       error=next.caption
     }
@@ -219,30 +213,24 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
-      guard let method = DeviceMethod(rawValue: packet["method"] as? String ?? "") else {
-        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'refused'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
-        return
-      }
-      let limited = method.limited
-      let command = limited || method == .command
-      guard (controlling || command) && (route == .control || (limited && route == .mac)) && !inCall else{
-        let reason: String
-        switch route {
-        case .unpaired: reason = "pair"
-        case .checking: reason = "checking"
-        case .catchingUp: reason = "catchup"
-        case .mac, .control: reason = "denied"
-        case .vps, .offline: reason = "offline"
-        }
-        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",arguments:["id":id,"reason":inCall ? "voice":reason],in:nil,in:.page,completionHandler:nil)
+      let access = prepareAccess(
+        route: route, name: packet["method"] as? String ?? "", controlling: controlling,
+        inCall: inCall, document: (packet["params"] as? [String:Any])?["name"] as? String == "mien",
+        budget: Int64(map["timeout"] as? Int ?? 25_000))
+      let plan: AccessPlan
+      switch access {
+      case .allowed(let approved): plan = approved
+      case .denied(let reason):
+        web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:reason})",
+          arguments: ["id": id, "reason": reason], in: nil, in: .page, completionHandler: nil)
         return
       }
       guard !settings.inFlight else {
         web.callAsyncJavaScript("window.penelopeAdmin?.(id,{error:'busy'})",arguments:["id":id],in:nil,in:.page,completionHandler:nil)
         return
       }
-      if command {commanding=true;consulting=limited}
-      settings.request(packet, timeoutMs: map["timeout"] as? Int) { [weak self] response in
+      if plan.command {commanding=true;consulting=plan.limited}
+      settings.request(packet, plan: plan) { [weak self] response in
         self?.web.callAsyncJavaScript("window.penelopeAdmin?.(id,response)",arguments:["id":id,"response":response],in:nil,in:.page,completionHandler:nil)
       }
       return

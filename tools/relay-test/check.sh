@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 ./tools/rtc.sh
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
-swiftc -D RELAY_TEST -F "$rtc" -Xlinker -rpath -Xlinker "$rtc" mac/QR.swift mac/MacBridge.swift ios/Host/Voice/Wire.swift ios/Host/Link/*.swift tools/relay-test/main.swift -o target/rtc/check
+./tools/native-swiftc.sh -D RELAY_TEST -F "$rtc" -Xlinker -rpath -Xlinker "$rtc" mac/QR.swift mac/MacBridge.swift ios/Host/Voice/Wire.swift ios/Host/Link/*.swift tools/relay-test/main.swift -o target/rtc/check
 export PENELOPE_ADMIN="$(openssl rand -hex 32)"
 export PUBLIC_IPV4=127.0.0.1
 relay=${PENELOPE_RELAY:-"$PWD/../penelope-relay"}

@@ -54,6 +54,6 @@ with tempfile.TemporaryDirectory(dir="/tmp") as folder:
         import shutil
         shutil.copy2(root/"target/rtc/check",tmp/"check")
     else:
-        subprocess.run(["swiftc","mac/MacBridge.swift","ios/Host/Voice/Wire.swift","tools/voice-test/main.swift","-o",tmp/"check"],cwd=root,check=True)
+        subprocess.run(["./tools/native-swiftc.sh","mac/MacBridge.swift","ios/Host/Voice/Wire.swift","tools/voice-test/main.swift","-o",tmp/"check"],cwd=root,check=True)
     args = ["--relay"] if remote and os.environ.get("TURN_ONLY") else []
     subprocess.run([tmp/"check",*args],env=dict(os.environ,PENELOPE_HOME=folder),check=True,timeout=90)

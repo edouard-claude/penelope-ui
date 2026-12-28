@@ -11,6 +11,7 @@ if [ "${SKIP_WEB:-0}" != 1 ]; then
   rsync -a --delete target/apple/dx/penelope-ui/debug/web/public/ ios/Web/
 fi
 ./tools/rtc.sh
+./tools/native.sh simulator
 xcodegen generate --spec ios/project.yml
 xcodebuild -quiet -project ios/Penelope.xcodeproj -scheme Penelope -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$PWD/target/ios" CODE_SIGNING_ALLOWED=NO build
 xcrun simctl bootstatus "$sim" -b

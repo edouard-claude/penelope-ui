@@ -17,7 +17,7 @@ cat >"$folder/Helpers/Test.app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 bin="$folder/Helpers/Test.app/Contents/MacOS/Voix"
-swiftc -D RELAY_TEST -F "$rtc" -Xlinker -rpath -Xlinker "$rtc" mac/MacSettings.swift ios/Host/Link/*.swift tools/settings-test/main.swift -o "$bin"
+./tools/native-swiftc.sh -D RELAY_TEST -F "$rtc" -Xlinker -rpath -Xlinker "$rtc" mac/MacSettings.swift ios/Host/Link/*.swift tools/settings-test/main.swift -o "$bin"
 export PENELOPE_ADMIN="$(openssl rand -hex 32)"
 export PUBLIC_IPV4=127.0.0.1
 "$relay/target/debug/penelope-relay" &

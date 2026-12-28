@@ -3,26 +3,36 @@ import Network
 
 let bridge = MacBridge()
 var client: Stream?
-var frames = Packets()
-var result = ""
+let frames = Packets()
+var position = 0
+let fragments = Packets()
+precondition(fragments.feed(chunk: Data([0, 0]))?.isEmpty == true)
+guard let batch = fragments.feed(chunk: Data([0, 2, 87, 1, 0, 0, 0, 2, 87, 2])),
+      batch.count == 1, case .play(let wav) = batch[0], wav == Data([1])
+else { fatalError("Trame fragmentée invalide") }
+precondition(fragments.finished() == Data([2]))
+precondition(fragments.finished() == nil)
+precondition(Packets().feed(chunk: Data([0, 0, 0, 0])) == nil)
+precondition(Packets().feed(chunk: Data([0, 0, 0, 1, 0])) == nil)
 func connect(_ key: Data, valid: Bool) {
   let stream = Stream(NWConnection(host: "127.0.0.1", port: Wire.port, using: Wire.parameters(key)))
   client = stream
   stream.input = { data in
-    try! frames.read(data) { type, body in
+    guard let events = frames.feed(chunk: data) else { fatalError("Trame invalide") }
+    for event in events {
       precondition(valid)
-      result.append(Character(UnicodeScalar(type)))
-      print(result)
-      switch result {
-      case "R":
+      position += 1
+      switch (position, event) {
+      case (1, .ready):
         client?.send(Data(repeating: 8, count: 640 * 5) + Data(repeating: 0, count: 640 * 25))
-      case "RSTW": precondition(body.starts(with: Data("RIFF".utf8)))
-      case "RSTWD": client?.send(Data(repeating: 8, count: 640 * 4))
-      case "RSTWDS":
+      case (2, .speech), (3, .thinking): break
+      case (4, .play(let wav)): precondition(wav.starts(with: Data("RIFF".utf8)))
+      case (5, .done): client?.send(Data(repeating: 8, count: 640 * 4))
+      case (6, .speech):
         bridge.stop()
         print("Dialogue et interruption OK")
         exit(0)
-      default: precondition("RSTWDS".hasPrefix(result))
+      default: fatalError("Séquence vocale inattendue")
       }
     }
   }

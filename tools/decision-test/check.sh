@@ -2,5 +2,5 @@
 set -eu
 cd "$(dirname "$0")/../.."
 mkdir -p target
-swiftc ios/Host/Link/DecisionProof.swift tools/decision-test/main.swift -o target/decision-test
+./tools/native-swiftc.sh ios/Host/Link/DecisionProof.swift tools/decision-test/main.swift -o target/decision-test
 target/decision-test

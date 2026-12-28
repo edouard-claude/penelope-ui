@@ -23,3 +23,5 @@ xcuserdata/
 test-pair.json
 __pycache__/
 *.pyc
+
+/native/target/

@@ -21,7 +21,7 @@ var n = 0
 var pinned: Data?
 var engine: MacBridge?
 var packets = Packets()
-var sequence = ""
+var position = 0
 let other = try Pair.scan(mac.code)
 var proof = Envelope(challenge: UUID(), call: UUID(), sdp: "test")
 try proof.sign(phone.identity!)
@@ -72,18 +72,19 @@ h.down = {
 }
 h.input = { engine?.write($0) }
 p.input = { data in
-  try! packets.read(data) { kind, body in
-    sequence.append(Character(UnicodeScalar(kind)))
-    precondition("RSTWDS".hasPrefix(sequence))
-    switch sequence {
-    case "R": p.send(Data(repeating: 8, count: 640 * 5) + Data(repeating: 0, count: 640 * 25))
-    case "RSTW": precondition(body.starts(with: Data("RIFF".utf8)))
-    case "RSTWD": p.send(Data(repeating: 8, count: 640 * 4))
-    case "RSTWDS":
+  guard let events = packets.feed(chunk: data) else { fatalError("Trame invalide") }
+  for event in events {
+    position += 1
+    switch (position, event) {
+    case (1, .ready): p.send(Data(repeating: 8, count: 640 * 5) + Data(repeating: 0, count: 640 * 25))
+    case (2, .speech), (3, .thinking): break
+    case (4, .play(let wav)): precondition(wav.starts(with: Data("RIFF".utf8)))
+    case (5, .done): p.send(Data(repeating: 8, count: 640 * 4))
+    case (6, .speech):
       precondition(pinned == pin && comparisons == (legacy ? 0 : 1))
       print("Dialogue, WAV et interruption OK")
       n += 1
-      sequence = ""
+      position = 0
       if n == 1 {
         p.sendMalformedTestFrame()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -96,7 +97,7 @@ p.input = { data in
         print("OK aller-retour, reconnexion, TURN forcé = \(relay)")
         exit(0)
       }
-    default: break
+    default: fatalError("Séquence vocale inattendue")
     }
   }
 }

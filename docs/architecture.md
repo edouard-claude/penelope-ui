@@ -35,3 +35,17 @@ Pour les réponses, le moteur fournit au modèle les noms, usages et signatures 
 La première version du contrat accepte 24 widgets publiés, 5 blocs par widget et 40 lignes par argument de liste. Le client dessine les données et gère les interactions locales. Le fond de carte utilise les [tuiles OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) uniquement après un geste explicite.
 
 Les scripts de compilation Mac acceptent `PENELOPE_MAC_SIGN_IDENTITY` pour sélectionner une identité Apple locale stable. L’identité reste hors du dépôt. Sans cette variable la signature reste ad hoc. Voir la [documentation Apple sur les exigences de signature](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
+
+## Pont natif Apple
+
+La bibliothèque statique [penelope-apple](../native/src/lib.rs) expose des types UniFFI aux deux hôtes Swift. Le même code de domaine Rust est compilé pour les deux plateformes. Sur Mac, le pont est intégré à l’auxiliaire Voix. Le processus desktop Dioxus continue d’utiliser le compagnon directement. Sur iPhone, le pont est intégré à l’application hôte. La WebView communique toujours par messages avec cet hôte. L’extension ActivityKit reçoit uniquement des données de présentation et ne charge aucune bibliothèque Rust.
+
+| Module de penelope-companion | Responsabilité de Rust | Adaptateur Apple |
+| --- | --- | --- |
+| link | Signalisation, changements de réseau, temporisations, renouvellement du bail | WebRTC, surveillance du réseau, WebSocket et trousseau |
+| voice_wire | Décodage fragmenté, ordre de lecture et interruption | Capture et restitution audio, session système |
+| notify | Suivi des tours, expiration, dédoublonnage et choix des alertes | Stockage du suivi, notifications et Live Activities |
+| phone_access et authentication | Route, méthode, délai, portée par dépôt ou session | Cycle de vie et authentification système |
+| decision | Choix du défi et admissibilité des réponses | Défi à usage unique, horloge monotone, Secure Enclave et CryptoKit |
+
+Le contrôle final des droits reste sur le Mac. Une autorisation de dépôt vaut pour un fichier et ses fragments. La fermeture du canal détruit la session locale. Les tests dans `tools/chat-test` et `tools/decision-test` appellent les fonctions Swift générées pour vérifier le contrat complet.

@@ -20,9 +20,14 @@ targets:
         TARGETED_DEVICE_FAMILY: 1
         PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion
         INFOPLIST_FILE: Host/Info.plist
+        SWIFT_INCLUDE_PATHS: "$(inherited) $(PROJECT_DIR)/../target/native/swift"
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(PROJECT_DIR)/../target/native/aarch64-apple-ios-sim/release"
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(PROJECT_DIR)/../target/native/aarch64-apple-ios/release"
+        OTHER_LDFLAGS: "$(inherited) -lpenelope_apple"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Host/Penelope.entitlements
     sources:
+      - ../target/native/swift/penelope_apple.swift
       - Host
       - Shared
       - path: Web
@@ -44,6 +49,7 @@ targets:
         TARGETED_DEVICE_FAMILY: 1
         PRODUCT_BUNDLE_IDENTIFIER: app.penelope.companion.activity
         INFOPLIST_FILE: Activity/Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ACTIVITY_EXTENSION"
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
   PenelopeUITests:

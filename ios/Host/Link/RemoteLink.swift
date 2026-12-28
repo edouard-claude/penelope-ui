@@ -15,21 +15,18 @@ final class RemoteLink {
   var decisionPair: Pair { pair }
   var verification: (String) -> Void = { _ in }
   private var pending: (candidate: Pair, code: String)?
-  private var awaitingConfirmation = false
+  private let driver: LinkDriver
   private var expectedReceipt: Data?
   private var socket: URLSessionWebSocketTask?
   private var challenge: UUID?
   private var call: UUID?
   private var peer: Peer?
   private var credentials: [String: String] = [:]
-  private var attempts = 0
   private(set) var droppedSignals = 0
-  private var badStreak = 0
   private var delayedRead: DispatchWorkItem?
   private var retry: DispatchWorkItem?
   private var monitor: NWPathMonitor?
-  private var route: String?
-  private var connected = false
+  private var connected: Bool { driver.connected() }
   #if os(macOS)
   var allowControl: ()->Bool = {false}
   private var leaseFile: URL {URL.applicationSupportDirectory.appending(path:"PenelopeSync/control.ready")}
@@ -54,20 +51,20 @@ final class RemoteLink {
       DispatchQueue.main.async {
         guard let self, let ws, self.socket === ws else{return}
         guard err == nil else {self.reconnect();return}
-        if self.allowControl() && self.pair.phone != nil{
+        if self.driver.renewLease(allowed: self.allowControl(), paired: self.pair.phone != nil) {
           try? Data().write(to:self.leaseFile,options:.atomic)
         }else{ self.expireLease() }
         let work = DispatchWorkItem { [weak self, weak ws] in
           if let ws {self?.checkControl(ws)}
         }
         self.heartbeat = work
-        DispatchQueue.main.asyncAfter(deadline:.now()+4, execute:work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(self.driver.heartbeatSeconds()), execute:work)
       }
     }
   }
   #endif
   var settings = false
-  private var active = false
+  private var active: Bool { driver.active() }
   private var mac: Bool { pair.owner != nil }
   private var forceRelay = false
   private var endpoint: String { "wss://" + pair.host + (pair.host == Pair.domain ? ":8443" : "") + "/v1/signal" }
@@ -77,9 +74,12 @@ final class RemoteLink {
   var down: () -> Void = {}
   var input: (Data) -> Void = { _ in }
   var error: (String) -> Void = { _ in }
-  init(_ pair: Pair) { self.pair = pair }
+  init(_ pair: Pair) {
+    self.pair = pair
+    driver = LinkDriver(host: pair.owner != nil, legacy: pair.macPublic == nil)
+  }
   func start() {
-    active = true
+    driver.start()
     let watch = NWPathMonitor()
     monitor = watch
     watch.pathUpdateHandler = { [weak self] path in
@@ -87,8 +87,7 @@ final class RemoteLink {
       let kind =
         path.usesInterfaceType(.wifi)
         ? "wifi" : path.usesInterfaceType(.cellular) ? "cell" : "other"
-      if let previous = self.route, previous != kind, path.status == .satisfied { self.reconnect() }
-      if path.status == .satisfied { self.route = kind }
+      if self.driver.handover(route: kind, satisfied: path.status == .satisfied) { self.reconnect() }
     }
     watch.start(queue: .main)
     connect()
@@ -96,7 +95,7 @@ final class RemoteLink {
   #if RELAY_TEST
     func testStart(relay: Bool) {
       forceRelay = relay
-      active = true
+      driver.start()
       connect()
     }
     func simulateHandover() { reconnect() }
@@ -140,8 +139,8 @@ final class RemoteLink {
     ws.resume()
     read(ws)
     if !mac {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 23) { [weak self, weak ws] in
-        if let self, let ws, self.socket === ws, !self.connected, !self.awaitingConfirmation { self.reconnect() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + Double(driver.negotiationSeconds())) { [weak self, weak ws] in
+        if let self, let ws, self.socket === ws, self.driver.timedOut() { self.reconnect() }
       }
     }
   }
@@ -160,18 +159,18 @@ final class RemoteLink {
         do {
           guard case .string(let value) = message else { throw URLError(.cannotParseResponse) }
           try self.handle(value)
-          self.badStreak = 0
+          _ = self.driver.readDelayMs(valid: true)
         } catch {
           // Ne jamais journaliser une enveloppe ni déconnecter le Mac sur une trame invalide.
           self.droppedSignals &+= 1
-          self.badStreak = min(6, self.badStreak + 1)
+          let delay = self.driver.readDelayMs(valid: false)
           let work = DispatchWorkItem { [weak self, weak ws] in
             guard let self, let ws, self.socket === ws else { return }
             self.read(ws)
           }
           self.delayedRead = work
           DispatchQueue.main.asyncAfter(
-            deadline: .now() + .milliseconds(25 << self.badStreak), execute: work)
+            deadline: .now() + .milliseconds(Int(delay)), execute: work)
           return
         }
         if self.socket === ws { self.read(ws) }
@@ -194,8 +193,8 @@ final class RemoteLink {
         throw URLError(.badServerResponse)
       }
       credentials = incoming
+      driver.credentialsReceived()
       if mac {
-        attempts = 0
         #if os(macOS)
         if let socket {startControl(socket)}
         #endif
@@ -216,55 +215,59 @@ final class RemoteLink {
       return
     }
     let msg = try pair.open(text)
-    if mac {
-      guard msg.challenge == challenge, peer == nil, let id = msg.call else { return }
-      if pair.phone == nil {
-        guard msg.phase == .request, let mac = pair.macIdentity, pending == nil,
-          let signer = msg.signer, msg.sdp == nil else { return }
-        var candidate = pair
-        candidate.phone = signer
-        candidate.decisionPin = msg.decisionPin
-        // Le Mac contresigne la demande exacte avant l’affichage du code.
-        var comparison = Envelope(challenge: msg.challenge, call: id, phase: .compare, receipt: msg.proof)
-        try comparison.sign(mac)
-        let code = try comparison.comparisonCode()
-        try signal(comparison)
-        call = id
-        pending = (candidate, code)
-        verification(code)
-        return
-      }
-      guard msg.phase == (pair.macPublic == nil ? nil : .offer),
-        call == nil || call == id, let offer = msg.sdp else { return }
+    // Le trousseau, les signatures et les identifiants restent dans l’adaptateur.
+    let action = driver.incoming(msg: LinkSignal(
+      phase: msg.phase?.rawValue, initial: challenge == nil,
+      sameChallenge: msg.challenge == challenge,
+      sameCall: msg.call == call || (mac && call == nil),
+      hasCall: msg.call != nil, hasSdp: msg.sdp != nil, paired: pair.phone != nil,
+      pending: pending != nil, hasPeer: peer != nil,
+      validReceipt: expectedReceipt != nil && msg.receipt == expectedReceipt))
+    switch action {
+    case .ignore: return
+    case .compare:
+      guard let id = msg.call, let mac = pair.macIdentity, let signer = msg.signer else { return }
+      var candidate = pair
+      candidate.phone = signer
+      candidate.decisionPin = msg.decisionPin
+      // Le Mac contresigne la demande exacte avant l’affichage du code.
+      var comparison = Envelope(challenge: msg.challenge, call: id, phase: .compare, receipt: msg.proof)
+      try comparison.sign(mac)
+      let code = try comparison.comparisonCode()
+      try signal(comparison)
+      call = id
+      pending = (candidate, code)
+      verification(code)
+    case .offer:
+      guard let id = msg.call, let offer = msg.sdp else { return }
       if pair.macPublic == nil { _ = try msg.verified(pair.phone) }
       call = id
       negotiate(offer)
-    } else if challenge == nil, msg.sdp == nil, msg.call == nil {
+    case .request:
+      guard let key = pair.identity else { return }
       let id = UUID()
-      if msg.phase == .pair, let key = pair.identity {
-        var request = Envelope(challenge: msg.challenge, call: id, phase: .request, decisionPin: pair.decisionPin)
-        try request.sign(key)
-        challenge = msg.challenge
-        call = id
-        awaitingConfirmation = true
-        expectedReceipt = request.proof
-        try signal(request)
-      } else if msg.phase == (pair.macPublic == nil ? nil : .challenge) {
-        challenge = msg.challenge
-        call = id
-        negotiate(nil)
-      }
-    } else if msg.challenge == challenge, msg.call == call {
-      if msg.phase == .compare, awaitingConfirmation, let expectedReceipt, msg.receipt == expectedReceipt {
-        self.expectedReceipt = nil
-        verification(try msg.comparisonCode())
-      } else if msg.phase == .accepted, awaitingConfirmation, expectedReceipt == nil {
-        awaitingConfirmation = false
-        verification("")
-        negotiate(nil)
-      } else if msg.phase == (pair.macPublic == nil ? nil : .answer), let answer = msg.sdp {
-        peer?.remote(answer)
-      }
+      var request = Envelope(challenge: msg.challenge, call: id, phase: .request, decisionPin: pair.decisionPin)
+      try request.sign(key)
+      challenge = msg.challenge
+      call = id
+      driver.requested()
+      expectedReceipt = request.proof
+      try signal(request)
+    case .challenge:
+      challenge = msg.challenge
+      call = UUID()
+      negotiate(nil)
+    case .display:
+      let code = try msg.comparisonCode()
+      expectedReceipt = nil
+      driver.compared()
+      verification(code)
+    case .accepted:
+      driver.accepted()
+      verification("")
+      negotiate(nil)
+    case .answer:
+      if let answer = msg.sdp { peer?.remote(answer) }
     }
   }
   func confirmPairing(_ code: String) {
@@ -305,8 +308,7 @@ final class RemoteLink {
         }
       }
       self.settings = self.peer?.settings == true
-      self.connected = true
-      self.attempts = 0
+      self.driver.ready()
       self.up()
     }
     channel.bytes = { [weak self] data in
@@ -324,16 +326,12 @@ final class RemoteLink {
   private func resetPeer() {
     pending = nil
     expectedReceipt = nil
-    awaitingConfirmation = false
     verification("")
     peer?.close()
     peer = nil
     challenge = nil
     call = nil
-    if connected {
-      connected = false
-      down()
-    }
+    if driver.resetPeer() { down() }
   }
   private func clear() {
     #if os(macOS)
@@ -352,18 +350,18 @@ final class RemoteLink {
   private func reconnect() {
     guard active else { return }
     clear()
-    attempts += 1
-    if !mac && attempts > 5 {
+    guard active else { return }
+    guard let delay = driver.retrySeconds() else {
       error("Mac indisponible")
       return
     }
     status("Reconnexion…")
     let task = DispatchWorkItem { [weak self] in self?.connect() }
     retry = task
-    DispatchQueue.main.asyncAfter(deadline: .now() + Double(min(10, attempts)), execute: task)
+    DispatchQueue.main.asyncAfter(deadline: .now() + Double(delay), execute: task)
   }
   func stop() {
-    active = false
+    driver.stop()
     monitor?.cancel()
     monitor = nil
     clear()

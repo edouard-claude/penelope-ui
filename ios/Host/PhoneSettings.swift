@@ -12,11 +12,10 @@ final class PhoneSettings {
   private var callback: (([String:Any])->Void)?
   private var generation = UUID()
   private var auth: LAContext?
-  private var transfer: String?
-  private var approvedTransfer: String?
+  private var transfer: Upload?
+  private var session = PhoneSession()
   private var consulting = false
   private var biometricReason = ""
-  private var authorizedUntil = Date.distantPast
 
   var inFlight:Bool {callback != nil}
 
@@ -24,8 +23,8 @@ final class PhoneSettings {
     generation = UUID()
     auth?.invalidate()
     auth = nil
-    approvedTransfer = nil
-    authorizedUntil = .distantPast
+    session = PhoneSession()
+    transfer = nil
     let previous = link
     link = nil
     ready = false
@@ -47,7 +46,7 @@ final class PhoneSettings {
     close()
   }
 
-  func request(_ packet:[String:Any], timeoutMs: Int? = nil, reply:@escaping ([String:Any])->Void) {
+  func request(_ packet:[String:Any], plan: AccessPlan, reply:@escaping ([String:Any])->Void) {
     guard callback == nil else {reply(["error":"busy"]);return}
     guard UIApplication.shared.applicationState == .active,
       var data = try? JSONSerialization.data(withJSONObject:packet),data.count <= 262144
@@ -57,19 +56,16 @@ final class PhoneSettings {
     }
     data.append(10)
     transfer = nil
-    guard let method = DeviceMethod(rawValue: packet["method"] as? String ?? "") else {
-      reply(["error":"refused"]); return
-    }
-    if method == .deposit {
+    if plan.deposit {
       guard let fields=packet["params"] as? [String:Any], let id=fields["id"] as? String,
             let thread=fields["thread"] as? String,let size=fields["size"] as? Int,
             let ext=fields["ext"] as? String else {reply(["error":"deposit"]);return}
-      transfer = [id,thread,String(size),ext].joined(separator:"|")
-      if fields["offset"] as? Int == 0 {approvedTransfer=nil}
+      transfer = Upload(id: id, thread: thread, size: Int64(size), extension: ext)
+      if fields["offset"] as? Int == 0 { session.startUpload() }
     }
-    biometricReason = method.biometricReason
-    consulting = method.limited
-    if method == .decide && (pair.macPublic != nil || pair.decisionPin != nil) {
+    biometricReason = plan.biometricReason
+    consulting = plan.limited
+    if plan.decision && (pair.macPublic != nil || pair.decisionPin != nil) {
       guard let blob = pair.decisionBlob, pair.decisionPin != nil,
         let challenge = try? JSONSerialization.data(withJSONObject: ["method": DecisionProof.challenge])
       else { reply(["error": "pair"]); return }
@@ -88,12 +84,8 @@ final class PhoneSettings {
     generation = UUID()
     let current = generation
     if (packet["params"] as? [String:Any])?["background"] as? Bool == true,
-       Date() >= authorizedUntil { finish(["error":"auth"]); return }
-    let document = (packet["params"] as? [String:Any])?["name"] as? String == "mien"
-    // Le canal ICE peut prendre 18 s. La lecture laisse ensuite du temps à Face ID.
-    // Le pont renvoie une erreur avant l’expiration de la promesse WebKit.
-    let budget = min(max(timeoutMs ?? 25_000, 25_000), 48_000)
-    let deadline: TimeInterval = document ? 770 : TimeInterval(budget - 3_000) / 1000
+       !session.adminActive() { finish(["error":"auth"]); return }
+    let deadline = TimeInterval(plan.deadlineMs) / 1000
     DispatchQueue.main.asyncAfter(deadline:.now() + deadline){[weak self] in
       guard let self, self.generation == current, self.callback != nil else { return }
       self.fail(self.ready ? "timeout" : "link")
@@ -112,7 +104,7 @@ final class PhoneSettings {
         flush()
         return
       }
-      if transfer != nil ? approvedTransfer != transfer : (consulting || Date() >= authorizedUntil) {
+      if session.requiresAuth(limited: consulting, upload: transfer) {
         let context=LAContext()
         auth=context
         let accepted = try? await context.evaluatePolicy(consulting ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication,
@@ -120,8 +112,7 @@ final class PhoneSettings {
         guard current == generation else{return}
         auth=nil
         guard accepted == true else {fail("auth");return}
-        approvedTransfer=transfer
-        if !consulting {authorizedUntil=Date().addingTimeInterval(180)}
+        session.authenticated(limited: consulting, upload: transfer)
       }
       guard current == generation else{return}
       flush()

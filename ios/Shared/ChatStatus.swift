@@ -1,6 +1,6 @@
 import Foundation
 
-// Only opaque UI identifiers and presentation states can reach the lock screen.
+// Seuls les identifiants opaques et les états de présentation atteignent l’écran verrouillé.
 enum ChatStatus: String, Codable, Hashable {
   case thinking, approval, question, reply, interrupted
 
@@ -24,25 +24,9 @@ enum ChatStatus: String, Codable, Hashable {
     }
   }
 
-  init?(result: [String: Any]) {
-    switch result["state"] as? String {
-    case "answered":
-      if result["host"] as? String == "mac", result["approval_id"] is String {
-        self = .approval
-      } else {
-        let end = (result["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).last
-        self = end == "?" || end == "？" ? .question : .reply
-      }
-    case "expired", "uncertain": self = .interrupted
-    default: return nil
-    }
-  }
-
-  static func validID(_ value: String) -> Bool {
-    value.hasPrefix("ui-") && UUID(uuidString: String(value.dropFirst(3))) != nil
-  }
-
-  static func validThread(_ value: String) -> Bool { value == "ui-main" || validID(value) }
+  #if !ACTIVITY_EXTENSION
+    static func validThread(_ value: String) -> Bool { validChatThread(value: value) }
+  #endif
 }
 
 #if canImport(ActivityKit) && os(iOS)
@@ -54,36 +38,25 @@ enum ChatStatus: String, Codable, Hashable {
   }
 #endif
 
-struct ChatWatch: Codable {
-  struct Entry: Codable {
-    let thread: String
-    let sent: Date
-    var finished = false
-  }
-  private(set) var entries: [String: Entry] = [:]
-
-  mutating func prune(now: Date = Date()) {
-    entries = entries.filter { now.timeIntervalSince($0.value.sent) < 3600 }
-  }
-
-  mutating func start(_ action: [String: Any]) -> String? {
-    guard action["op"] as? String == "ask",
-      let id = action["id"] as? String, ChatStatus.validID(id), entries[id] == nil,
-      let thread = action["session"] as? String, ChatStatus.validThread(thread)
-    else { return nil }
-    if entries.count >= 64, let oldest = entries.min(by: { $0.value.sent < $1.value.sent }) {
-      entries.removeValue(forKey: oldest.key)
+#if !ACTIVITY_EXTENSION
+  // Adaptation à la réponse de la WebView. Les champs libres restent éphémères.
+  func chatStep(
+    _ snapshot: Data, action: [String: Any] = [:], turns: [[String: Any]] = [],
+    visible: String? = nil, alerts: Bool = false, now: Date = Date()
+  ) -> ChatStep {
+    let request = ChatAction(
+      op: action["op"] as? String ?? "", id: action["id"] as? String ?? "",
+      thread: action["session"] as? String ?? "")
+    let results = turns.compactMap { turn -> ChatResult? in
+      guard let id = turn["id"] as? String, let thread = turn["session"] as? String,
+        let result = turn["result"] as? [String: Any], let state = result["state"] as? String
+      else { return nil }
+      return ChatResult(
+        id: id, thread: thread, state: state, host: result["host"] as? String,
+        hasApproval: result["approval_id"] is String, text: result["text"] as? String ?? "")
     }
-    entries[id] = Entry(thread: thread, sent: Date())
-    return id
+    return advanceChat(
+      snapshot: snapshot, now: now.timeIntervalSinceReferenceDate, action: request, turns: results,
+      visible: visible, alerts: alerts)
   }
-
-  mutating func finish(_ turn: [String: Any]) -> (String, String, ChatStatus)? {
-    guard let id = turn["id"] as? String, let entry = entries[id], !entry.finished,
-      turn["session"] as? String == entry.thread,
-      let result = turn["result"] as? [String: Any], let status = ChatStatus(result: result)
-    else { return nil }
-    entries[id]?.finished = true
-    return (id, entry.thread, status)
-  }
-}
+#endif

@@ -42,3 +42,19 @@ git diff -- docs/moteur.md
 Le [guide iPhone](docs/ios.md) décrit la génération du projet Xcode. Utiliser un simulateur dédié aux tests. Les parcours de test peuvent réinitialiser la session locale. Vérifier séparément sur appareil le microphone, Face ID, les interruptions et le passage du Wi-Fi au réseau cellulaire.
 
 La CI vérifie les cibles Rust, les scripts, les métadonnées Apple et la syntaxe Swift. Elle ne signe aucune application et n’accède à aucun serveur personnel.
+
+### Pont natif Rust et Swift
+
+Le paquet Cargo autonome dans `native/` garde UniFFI hors du graphe WebAssembly. Depuis la racine de l’UI sur un Mac Apple Silicon, préparer les trois cibles avant d’ouvrir le projet Xcode.
+
+```sh
+rustup toolchain install 1.98 --profile minimal --component clippy,rustfmt
+rustup target add --toolchain 1.98 aarch64-apple-ios aarch64-apple-ios-sim
+./tools/native.sh simulator
+./tools/native.sh device
+./tools/apple-check.sh
+```
+
+Les scripts `ios.sh`, `device.sh` et `voice.sh` construisent le pont pour leur propre cible. Pour une compilation directe dans Xcode, relancer `tools/native.sh` pour la destination choisie après chaque modification du contrat ou du cœur. Les liaisons Swift, l’en-tête C et les archives statiques sont générés dans `target/native/`. Ne pas les versionner. La version du générateur est celle de la bibliothèque UniFFI verrouillée par `native/Cargo.lock`.
+
+Pour une livraison coordonnée, publier le cœur avant la mise à jour de la référence du moteur dans la CI du client. Le retour arrière nécessite une paire de révisions compatibles.

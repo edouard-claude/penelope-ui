@@ -26,7 +26,7 @@ rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 mkdir -p "$helper/Contents/Frameworks"
 ditto "$rtc/WebRTC.framework" "$helper/Contents/Frameworks/WebRTC.framework"
 codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$helper/Contents/Frameworks/WebRTC.framework"
-swiftc -O -swift-version 5 -F "$rtc" -Xlinker -rpath -Xlinker @executable_path/../Frameworks mac/*.swift ios/Host/Link/*.swift ios/Host/Voice/Wire.swift ios/Host/Voice/Duplex.swift -o "$bin/Voix.new"
+./tools/native-swiftc.sh -O -swift-version 5 -F "$rtc" -Xlinker -rpath -Xlinker @executable_path/../Frameworks mac/*.swift ios/Host/Link/*.swift ios/Host/Voice/Wire.swift ios/Host/Voice/Duplex.swift -o "$bin/Voix.new"
 mv -f "$bin/Voix.new" "$bin/Voix"
 cat >"$helper/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

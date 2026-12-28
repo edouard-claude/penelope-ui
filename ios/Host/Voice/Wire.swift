@@ -30,20 +30,8 @@ enum Wire {
   }
 }
 
-struct Packets {
-  private var pending = Data()
-  mutating func read(_ data: Data, emit: (UInt8, Data) throws -> Void) throws {
-    pending.append(data)
-    while pending.count >= 4 {
-      let size = pending.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
-      guard (1...16_777_217).contains(size) else { throw URLError(.cannotParseResponse) }
-      guard pending.count >= size + 4 else { return }
-      let body = pending.dropFirst(4).prefix(size)
-      pending.removeFirst(4 + size)
-      try emit(body.first!, Data(body.dropFirst()))
-    }
-  }
-}
+// Chaque changement de route crée un nouveau décodeur et abandonne la file précédente.
+typealias Packets = VoicePackets
 
 final class Stream {
   let link: NWConnection

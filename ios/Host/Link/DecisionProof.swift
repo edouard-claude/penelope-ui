@@ -5,8 +5,8 @@ import Security
 
 // The blob is an enclave-wrapped key, kept only in the iPhone keychain with this pairing.
 enum DecisionProof {
-  static let challenge = "decision.challenge.v1"
-  static let submit = "decision.submit.v1"
+  static let challenge = decisionChallenge()
+  static let submit = decisionSubmit()
 
   static func preparePin() throws -> (pin: Data, blob: Data) {
     #if os(iOS) && !targetEnvironment(simulator)
@@ -64,29 +64,28 @@ struct DecisionGate {
     let previous = outstanding
     outstanding = nil
     let refused = Result.reply(["error": "refused"])
-    switch packet["method"] as? String {
-    case DecisionProof.challenge:
-      guard granted else { return .reply(["error": "denied"]) }
-      guard key != nil else { return refused }
+    let step = decisionStep(
+      name: packet["method"] as? String ?? "", granted: granted, legacy: legacy,
+      hasKey: key != nil, fresh: previous.map { now < $0.deadline } ?? false)
+    switch step {
+    case .denied: return .reply(["error": "denied"])
+    case .refused: return refused
+    case .forward: return .forward(packet)
+    case .issue(let seconds):
       let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
-      outstanding = (nonce, now + .seconds(20))
+      outstanding = (nonce, now + .seconds(Int(seconds)))
       return .reply(["challenge": nonce.base64EncodedString()])
-    case DecisionProof.submit:
-      guard granted, let key, let previous, now < previous.deadline,
+    case .verify:
+      guard let key, let previous,
         let payload = packet["payload"] as? String, let rpc = Data(base64Encoded: payload),
         let encoded = packet["signature"] as? String, let data = Data(base64Encoded: encoded),
         let signature = try? P256.Signing.ECDSASignature(rawRepresentation: data),
         key.isValidSignature(
           signature, for: DecisionProof.message(nonce: previous.nonce, rpc: rpc)),
         let signed = try? JSONSerialization.jsonObject(with: rpc) as? [String: Any],
-        signed["method"] as? String == "ui.decide"
+        isDecision(name: signed["method"] as? String ?? "")
       else { return refused }
       return .forward(signed)
-    case "ui.decide":
-      guard legacy else { return refused }
-      return granted ? .forward(packet) : .reply(["error": "denied"])
-    default:
-      return .forward(packet)
     }
   }
 }
