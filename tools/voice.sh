@@ -3,7 +3,14 @@ set -eu
 cd "$(dirname "$0")/.."
 core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
 (cd "$core" && cargo build --release --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
-helper="$PWD/target/Penelope.app/Contents/Helpers/Voix.app"
+./tools/rtc.sh
+helper="${PENELOPE_APP_STAGE:-$PWD/target/Penelope.app}/Contents/Helpers/Voix.app"
+mkdir -p "$(dirname "$helper")"
+if [ -e "$helper" ] || [ -L "$helper" ]; then
+  previous=$(mktemp -d "$PWD/target/previous-voice.XXXXXXXX")
+  mv "$helper" "$previous/"
+  trap 'rm -rf "$previous"' EXIT
+fi
 bin="$helper/Contents/MacOS"
 mkdir -p "$bin" "$helper/Contents/Resources"
 relay="$helper/Contents/Resources/RelayHost.txt"
@@ -21,7 +28,6 @@ cp "$core/target/release/penelope-sync" "$bin/penelope-sync.new"
 mv -f "$bin/penelope-sync.new" "$bin/penelope-sync"
 cp "$core/target/release/penelope" "$bin/penelope.new"
 mv -f "$bin/penelope.new" "$bin/penelope"
-./tools/rtc.sh
 cp ios/Host/WebRTC-LICENSE.txt "$helper/Contents/Resources/"
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 mkdir -p "$helper/Contents/Frameworks"
