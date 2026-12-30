@@ -11,6 +11,7 @@ fn status(value: &Value) -> &'static str {
         Some("confirmed") => "Confirmé",
         Some("observed") => "Observé",
         Some("candidate") => "À confirmer",
+        Some("rejected") => "Écarté de la consolidation",
         Some("disputed") => "Contradiction",
         Some("invalid") => "Invalidé",
         Some("replaced") => "Remplacé",
@@ -34,6 +35,7 @@ pub(super) fn Memory(data: Value) -> Element {
             div{class:"row",
                 button{onclick:move |_|open(state,":liste"),"Projets"}
                 button{onclick:move |_|open(state,":profil"),"Connaissances"}
+                button{onclick:move |_|open(state,":candidats"),"À confirmer"}
                 button{onclick:move |_|open(state,":bilan"),"Bilan"}
             }
             form{class:"row",onsubmit:move|e|{
@@ -116,7 +118,7 @@ fn MemoryLine(item: Value) -> Element {
     let state = store();
     rsx! {
         div{class:"factItem",
-            small{"#{id} · "{status(&item["state"])}" · {source}"}
+            small{"#{id} · "{status(&item["state"])}" · {source} · "{item["account"].as_str().unwrap_or_default()}}
             p{{item["excerpt"].as_str().unwrap_or_default()}}
             small{{item["conversation"].as_str().unwrap_or_default()}" · "{item["reference"].as_str().unwrap_or_default()}}
             if let Some(ms)=item["observed_ms"].as_i64(){small{"Observé le "{date(ms)}}}
@@ -132,7 +134,7 @@ fn MemoryLine(item: Value) -> Element {
                 button{disabled:value.read().trim().is_empty(),onclick:move |_|open(state,&format!(":corriger {id} {}",value())),"Vérifier la correction"}
             }
             for link in item["links"].as_array().into_iter().flatten(){
-                if let Some(parent)=link[0].as_i64(){
+                if let Some(parent)=link[0].as_i64().filter(|_|link[1]!="lineage"){
                     button{onclick:move |_|open(state,&format!(":source {parent}")),"Voir la preuve #{parent}"}
                 }
             }
@@ -147,9 +149,14 @@ fn memory_dates_and_confirmation() {
         ":oublier 42 CONFIRMER",
         ":corriger 42 exemple",
         ":lier exemple",
+        ":transfert autoriser essai CONFIRMER",
+        ":transfert utiliser essai",
+        ":transfert fermer essai",
         ":révoquer mail demo CONFIRMER",
     ] {
         assert!(matches!(plan("projet", op), Intent::Confirm));
     }
+    assert!(matches!(plan("projet", ":candidats"), Intent::Direct));
+    assert_eq!(status(&json!("rejected")), "Écarté de la consolidation");
     assert!(matches!(plan("projet", ":source 42"), Intent::Direct));
 }
