@@ -21,13 +21,21 @@ func connect(_ key: Data, valid: Bool) {
     guard let events = frames.feed(chunk: data) else { fatalError("Trame invalide") }
     for event in events {
       precondition(valid)
+      switch event {
+      case .select: client?.send(Wire.packet(85, Data("ui-main".utf8))); continue
+      case .session(let id): precondition(id == "s_test"); continue
+      case .transcript(let text): precondition(text == "test"); continue
+      case .answer(let text): precondition(text == "ok"); continue
+      case .generation, .rate, .generating, .token: continue
+      default: break
+      }
       position += 1
       switch (position, event) {
       case (1, .ready):
-        client?.send(Data(repeating: 8, count: 640 * 5) + Data(repeating: 0, count: 640 * 25))
+        client?.send(Wire.packet(80, Data(repeating: 8, count: 640 * 5)) + Wire.packet(80, Data(repeating: 0, count: 640 * 25)))
       case (2, .speech), (3, .thinking): break
       case (4, .play(let wav)): precondition(wav.starts(with: Data("RIFF".utf8)))
-      case (5, .done): client?.send(Data(repeating: 8, count: 640 * 4))
+      case (5, .done): client?.send(Wire.packet(80, Data(repeating: 8, count: 640 * 4)))
       case (6, .speech):
         bridge.stop()
         print("Dialogue et interruption OK")

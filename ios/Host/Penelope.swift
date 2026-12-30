@@ -266,7 +266,7 @@ struct MobileRoot: View {
     }.background(Color(red: 0.098, green: 0.102, blue: 0.118).ignoresSafeArea())
       .ignoresSafeArea(.keyboard, edges: .bottom)
       .preferredColorScheme(.dark)
-      .sheet(isPresented: $host.showVoice) { VoiceSheet(voice: voice) }
+      .sheet(isPresented: $host.showVoice) { VoiceSheet(voice: voice).onAppear { if !voice.active { voice.thread = host.voiceThread } } }
       .sheet(isPresented: $host.preferences) { Preferences(host: host,voiceActive:voice.active) }
       .alert(
         "Pénélope",

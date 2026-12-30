@@ -47,6 +47,8 @@ pub struct Tracking {
     #[serde(skip)]
     fresh: std::collections::HashSet<String>,
     #[serde(skip)]
+    drafts: BTreeMap<String, String>,
+    #[serde(skip)]
     revision: u64,
     #[serde(skip)]
     empty: std::collections::HashSet<String>,
@@ -59,6 +61,7 @@ impl Tracking {
     }
     pub fn leave(&mut self) {
         self.fresh.clear();
+        self.drafts.clear();
         self.empty.clear();
         self.revision += 1;
     }
@@ -68,6 +71,7 @@ impl Tracking {
     }
     pub fn invalidate(&mut self, key: &str) {
         self.fresh.remove(key);
+        self.drafts.remove(key);
         self.empty.remove(key);
         self.revision += 1;
     }
@@ -78,6 +82,11 @@ impl Tracking {
         self.invalidate(key);
         if reply["thread"] != key || reply["session"].as_str().is_none_or(str::is_empty) {
             return;
+        }
+        if let Some(goal) = reply["voice_draft"].as_str().filter(|g| {
+            !g.is_empty() && g.len() <= 1024 && !g.contains("--") && !g.contains(char::is_control)
+        }) {
+            self.drafts.insert(key.into(), goal.to_string());
         }
         if reply.get("mission") == Some(&Value::Null) {
             self.known.remove(key);
@@ -233,6 +242,20 @@ pub fn Board() -> Element {
             }
         } else if tracking.empty.contains(key){p{"Aucune mission dans ce fil."}}
         else {p{role:"status","État indisponible · connexion au Mac requise"}}
+        if !expired && tracking.current(key).is_none() && let Some(goal)=tracking.drafts.get(key).cloned(){
+            section{class:"real-list",
+                h2{"Brouillon vocal"}
+                p{"{goal}"}
+                small{"Vérifie le texte et ajoute toi-même la commande après --check."}
+                button{class:"outline",disabled:!a.threads[i].draft.is_empty(),onclick:move |_|{
+                    let mut a=s.write();
+                    if a.threads[i].draft.is_empty(){
+                        a.thread(i);
+                        a.threads[i].draft=format!("/mission {goal} --check ");
+                    }
+                },"Préparer dans le fil"}
+            }
+        }
         if !a.history.is_empty() || !a.titles.is_empty(){
             details{
                 summary{"Historique V1 · lecture seule"}
@@ -253,6 +276,29 @@ mod tests {
     fn sample(k: &str) -> Value {
         json!({"thread":k,"session":"s_1","spent_usd":0.5,"mission":{"session_id":"s_1","id":format!("m_{}","a".repeat(64)),"turns":2,"budget_usd":1,"state":"running","note":"","goal":"Lire"}})
     }
+    #[test]
+    fn voice_draft_requires_the_active_thread_and_cannot_set_a_check() {
+        let mut t = Tracking::default();
+        let key = "ui-main";
+        for (thread, goal) in [("autre", "Lire"), (key, "Lire --check autre")] {
+            t.observe(
+                key,
+                t.revision,
+                json!({"thread":thread,"session":"s_1","mission":null,"voice_draft":goal}),
+            );
+            assert!(t.drafts.is_empty());
+        }
+        t.observe(
+            key,
+            t.revision,
+            json!({"thread":key,"session":"s_1","mission":null,"voice_draft":"Analyser Noula"}),
+        );
+        assert_eq!(t.drafts[key], "Analyser Noula");
+        assert!(t.current(key).is_none());
+        t.leave();
+        assert!(t.drafts.is_empty());
+    }
+
     #[test]
     fn reconnect_requires_a_fresh_matching_identity() {
         let mut t = Tracking::default();

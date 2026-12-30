@@ -75,6 +75,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   @Published var tab = "chat"
   @Published var preferences = false
   @Published var showVoice = false
+  var voiceThread = "ui-main"
   @Published var controlling = false
   var inCall = false
   private var consulting = false
@@ -172,6 +173,10 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     if message.body as? String == "settingsEnd" {
       settings.close()
       controlling=false
+      return
+    }
+    if let thread = (message.body as? [String: String])?["voice"], thread.hasPrefix("ui-"), thread.count <= 39 {
+      if !controlling { voiceThread = thread; showVoice = true }
       return
     }
     if message.body as? String == "voice" {

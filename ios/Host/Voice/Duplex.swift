@@ -6,11 +6,65 @@ import SwiftUI
   import MediaPlayer
 #endif
 
-// Le graphe audio vit hors de WKWebView, y compris pendant le verrouillage.
+// Graphe natif indépendant de WKWebView.
 final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   @Published var status = "Micro coupé"
   @Published var active = false
   @Published var listening = false
+  @Published var muted = false
+  @Published var outputOff = false
+  @Published var transcript = ""
+  @Published var answer = ""
+  @Published var thread = "ui-main"
+  @Published var session = ""
+  @Published var fallback = false
+  private var turn: UInt64 = 0
+  private var blocked: UInt64?
+  private var speed: Float = 1
+  private var captureID = UUID()
+
+  func send(_ kind: UInt8, _ body: Data = Data()) {
+    let packet = Wire.packet(kind, body)
+    #if os(iOS)
+      transport?.send(packet, limit: 32000)
+      if waitingForAudio == nil || kind == 85 { remote?.send(packet) }
+    #else
+      bridge?.write(packet)
+    #endif
+  }
+  func interrupt() {
+    blocked = turn
+    cut()
+    packets.cut()
+    send(67)
+    status = "Réponse interrompue"
+  }
+  func toggleSound() {
+    outputOff.toggle()
+    if outputOff { cut(); packets.cut(); blocked = turn }
+    send(79, Data([outputOff ? 0 : 1]))
+  }
+  func toggleMic() {
+    guard listening || muted else { return }
+    if muted {
+      muted = false
+      requestMic()
+    } else {
+      muted = true
+      captureID = UUID()
+      listening = false
+      observers.forEach { NotificationCenter.default.removeObserver($0) }
+      observers.removeAll()
+      engine?.inputNode.removeTap(onBus: 0)
+      engine?.stop()
+      engine = nil
+      send(77, Data([0]))
+      status = "Micro coupé"
+      #if os(iOS)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+      #endif
+    }
+  }
   @Published var invitation = ""
   private var generation = UUID()
   private var engine: AVAudioEngine?
@@ -175,15 +229,28 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
         switch event {
         case .denied: stop("Sur le Mac, active « Autoriser la voix » puis relance l’appel.")
         case .unavailable: stop("Vérifie le daemon et les modèles vocaux sur le Mac")
+        case .select: send(85, Data(thread.utf8))
+        case .session(let text): session = text
+        case .rate(let percent): speed = Float(percent) / 100
+        case .generation(let id): turn = id; blocked = nil
+        case .partial(let text): transcript = text
+        case .transcript(let text): transcript = text
+        case .answer(let text): answer = text
+        case .generating: status = "Réflexion…"
+        case .token: break
+        case .fallback: fallback = true; status = "Synthèse indisponible · réponse écrite"
         case .ready:
           waitingForAudio = nil
-          if listening { status = "À l’écoute" } else { requestMic() }
+          if !listening && !muted { requestMic() }
         case .speech:
           cut()
-          status = "Je t’écoute"
-        case .thinking: status = "Réflexion…"
-        case .play(let wav): try play(wav)
-        case .done: if player == nil { status = "À l’écoute" }
+          transcript = ""
+          fallback = false
+          status = "Parole détectée"
+        case .thinking: status = "Transcription…"
+        case .play(let wav):
+          if outputOff || blocked == turn { packets.cut() } else { try play(wav) }
+        case .done: if player == nil && !fallback { status = muted ? "Micro coupé" : "À l’écoute" }
         case .failed:
           cut()
           status = "Tour en échec · réessaie"
@@ -201,15 +268,20 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   private func play(_ wav: Data) throws {
     let next = try AVAudioPlayer(data: wav)
     player = next
+    next.enableRate = true
+    next.rate = speed
     next.delegate = self
     guard next.play() else { throw URLError(.cannotDecodeContentData) }
-    status = "Pénélope parle · tu peux l’interrompre"
+    status = muted ? "Pénélope parle · micro coupé" : "Pénélope parle · tu peux l’interrompre"
   }
   func audioPlayerDidFinishPlaying(_ audio: AVAudioPlayer, successfully ok: Bool) {
     guard player === audio else { return }
     player = nil
+    guard ok else { stop("Lecture interrompue"); return }
+    var ack = turn.bigEndian
+    send(65, withUnsafeBytes(of: &ack) { Data($0) })
     guard let next = packets.finished() else {
-      status = "À l’écoute"
+      status = muted ? "Micro coupé" : "À l’écoute"
       return
     }
     do { try play(next) } catch { stop("Lecture impossible") }
@@ -219,7 +291,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     status = "Accès au micro…"
     let result: (Bool) -> Void = { [weak self] granted in
       DispatchQueue.main.async {
-        guard let self, self.generation == id, !self.listening else { return }
+        guard let self, self.generation == id, !self.listening, !self.muted else { return }
         guard granted else {
           self.stop("Autorise le micro dans Réglages")
           return
@@ -245,9 +317,18 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       try session.setCategory(
         .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
       try session.setActive(true)
+      observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+        guard self?.generation == id, let value = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          let reason = AVAudioSession.RouteChangeReason(rawValue: value),
+          [.oldDeviceUnavailable, .newDeviceAvailable, .noSuitableRouteForCategory].contains(reason)
+        else { return }
+        self?.stop("Sortie audio modifiée · relance la conversation")
+      })
       observe(AVAudioSession.interruptionNotification)
       observe(AVAudioSession.mediaServicesWereResetNotification)
     #endif
+    let capture = UUID()
+    captureID = capture
     let graph = AVAudioEngine()
     let mic = graph.inputNode
     try mic.setVoiceProcessingEnabled(true)
@@ -258,7 +339,10 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       let converter = AVAudioConverter(from: source, to: pcm)
     else { throw URLError(.cannotDecodeRawData) }
     engine = graph
+    let queue = DispatchQueue(label: "app.penelope.audio.convert", qos: .userInitiated)
+    let slots = DispatchSemaphore(value: 4)
     let convert: @Sendable (AVAudioPCMBuffer) -> Void = { [weak self] input in
+      defer { DispatchQueue.main.async { slots.signal() } }
       let frames =
         AVAudioFrameCount(ceil(Double(input.frameLength) * 16000 / source.sampleRate)) + 32
       guard let output = AVAudioPCMBuffer(pcmFormat: pcm, frameCapacity: frames) else { return }
@@ -281,32 +365,43 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       }
       let data = Data(bytes: samples[0], count: Int(output.frameLength) * 2)
       DispatchQueue.main.async { [weak self] in
-        guard let self, self.generation == id, !data.isEmpty else { return }
-        #if os(iOS)
-          self.transport?.send(data, limit: 32000)
-          if self.waitingForAudio == nil { self.remote?.send(data) }
-        #else
-          self.bridge?.write(data)
-        #endif
+        guard let self, self.generation == id, self.captureID == capture, self.listening,
+          !data.isEmpty else { return }
+        self.send(80, data)
       }
     }
-    // Xcode 26 ne connaît pas les types du nouveau tap audio.
-    #if compiler(>=6.4)
-    if #available(macOS 27, iOS 27, *) {
-      try mic.installAudioTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in
-        convert(AVAudioPCMBuffer(copying: buffer))
-      }
-    } else {
-      mic.installTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in convert(buffer) }
+    // Copie dans quatre emplacements préalloués. Aucun appel au convertisseur,
+    // au lecteur ni au réseau sur le chemin de capture.
+    guard source.commonFormat == .pcmFormatFloat32, !source.isInterleaved else {
+      throw URLError(.cannotDecodeContentData)
     }
-    #else
-    mic.installTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in convert(buffer) }
-    #endif
+    let pool = (0..<4).compactMap { _ in AVAudioPCMBuffer(pcmFormat: source, frameCapacity: 8192) }
+    guard pool.count == 4 else { throw URLError(.resourceUnavailable) }
+    let cursor = TapCursor()
+    mic.installTap(onBus: 0, bufferSize: 1024, format: source) { [weak self] input, _ in
+      guard !cursor.failed else { return }
+      guard input.frameLength <= 8192, let samples = input.floatChannelData,
+        slots.wait(timeout: .now()) == .success else {
+        cursor.failed = true
+        DispatchQueue.main.async { [weak self] in
+          if self?.captureID == capture { self?.stop("Micro saturé · relance la conversation") }
+        }
+        return
+      }
+      let copy = pool[cursor.index]
+      cursor.index = (cursor.index + 1) % pool.count
+      copy.frameLength = input.frameLength
+      for channel in 0..<Int(source.channelCount) {
+        copy.floatChannelData![channel].update(from: samples[channel], count: Int(input.frameLength))
+      }
+      queue.async { convert(copy) }
+    }
     try graph.start()
     observe(.AVAudioEngineConfigurationChange, object: graph)
     #if os(iOS)
-      lockControls()
+      if commands.isEmpty { lockControls() }
     #endif
+    send(77, Data([1]))
     listening = true
     status = "À l’écoute"
   }
@@ -320,6 +415,15 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
   }
   func stop(_ reason: String = "Micro coupé") {
     generation = UUID()
+    captureID = UUID()
+    session = ""
+    muted = false
+    outputOff = false
+    transcript = ""
+    answer = ""
+    blocked = nil
+    turn = 0
+    fallback = false
     #if os(macOS)
     access = Pair.Access()
     accessError = nil
@@ -358,5 +462,28 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     active = false
     listening = false
     status = reason
+  }
+}
+
+// Le tap est l'unique producteur. La file série restitue les places dans l'ordre.
+private final class TapCursor: @unchecked Sendable {
+  var index = 0
+  var failed = false
+}
+
+struct VoiceControls: View {
+  @ObservedObject var voice: Duplex
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label(voice.muted ? "Micro coupé" : "Micro actif", systemImage: voice.muted ? "mic.slash" : "mic")
+      Text("Fil · " + voice.thread).font(.caption).lineLimit(1)
+      if !voice.transcript.isEmpty { Text(voice.transcript).textSelection(.enabled) }
+      if !voice.answer.isEmpty { Text(voice.answer).foregroundStyle(.secondary).textSelection(.enabled) }
+      HStack {
+        Button(voice.muted ? "Activer le micro" : "Couper le micro") { voice.toggleMic() }
+        Button(voice.outputOff ? "Activer le son" : "Couper le son") { voice.toggleSound() }
+      }.buttonStyle(.bordered)
+      Button("Interrompre la réponse") { voice.interrupt() }.buttonStyle(.bordered)
+    }
   }
 }

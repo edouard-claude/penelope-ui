@@ -22,6 +22,7 @@ struct VoiceSheet: View {
       Form {
         Section {
           Label(voice.status, systemImage: voice.listening ? "waveform" : "mic.slash")
+          if voice.listening || voice.muted { VoiceControls(voice: voice) }
           if voice.active {
             if !voice.verification.isEmpty {
               Text(voice.verification).font(.largeTitle.monospacedDigit())
@@ -66,7 +67,7 @@ struct VoiceSheet: View {
         Section {
           Label("Parle pour interrompre la réponse.", systemImage: "waveform")
           Label(
-            "Après le démarrage, le micro reste actif écran verrouillé. Utilise Arrêter pour couper la liaison.",
+            "Arrête la session avant de verrouiller l’écran.",
             systemImage: "lock")
           Label(
             "Les actions déjà lancées peuvent continuer.", systemImage: "exclamationmark.triangle")
@@ -104,7 +105,7 @@ struct VoiceSheet: View {
       } message: { pair in
         Text(
           "Serveur " + pair.host
-            + ". Vérifie le domaine et scanne uniquement le code de ton Mac. Le micro restera actif écran verrouillé."
+            + ". Vérifie le domaine et scanne uniquement le code de ton Mac."
         )
       }
       .navigationTitle("Voix").toolbar {

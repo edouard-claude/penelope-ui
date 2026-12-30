@@ -3,6 +3,13 @@ import Network
 import Security
 
 enum Wire {
+  static func packet(_ kind: UInt8, _ body: Data = Data()) -> Data {
+    var length = UInt32(body.count + 1).bigEndian
+    var frame = withUnsafeBytes(of: &length) { Data($0) }
+    frame.append(kind)
+    frame.append(body)
+    return frame
+  }
   static let port: NWEndpoint.Port = 48725
   static func parameters(_ key: Data) -> NWParameters {
     let tls = NWProtocolTLS.Options()

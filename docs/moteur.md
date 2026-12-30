@@ -9,6 +9,7 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `shutdown` | Moteur › Arrêter le moteur (desktop) |
 | `restart` | Commande /restart |
 | `paths` | Moteur › Emplacements du Mac (desktop) |
+| `chat.voice` | État local et reçus du dialogue vocal sur le Mac |
 | `chat.send` | Chat via la sync et le CLI du Mac |
 | `chat.stream` | Flux du CLI. Le chat partagé affiche les états puis la réponse. |
 | `chat.stop` | Conversation › Arrêter les traitements du fil |

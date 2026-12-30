@@ -26,3 +26,11 @@ select{color:var(--fg);background:var(--box);border:none;max-width:100%;padding:
 .sync-badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11px;padding:4px 7px;border-radius:7px;background:transparent;color:inherit}
 .sync-badge i{height:7px;width:7px;border-radius:50%;display:block}
 .real-list{margin:16px 0 24px}.real-job{border-top:1px solid #8883;padding:12px 0}.real-job .row{flex-wrap:wrap;gap:7px}.real-job button{font-size:12px;padding:6px 10px;margin-top:6px}
+
+#local-voice { font-size: .9em; margin: 6px 0; }
+#local-voice summary { cursor:pointer; display:flex; align-items:center; gap:.5em; }
+#local-voice .row { display:flex; flex-wrap:wrap; gap:.5em; padding:5px 0; }
+#local-voice button { padding:.4em .7em; border:1px solid currentColor; border-radius:8px; }
+#local-voice button:disabled { opacity:.4; }
+#voice-answer, #voice-text { max-height:8em; overflow:auto; overflow-wrap:anywhere; }
+#voice-answer { opacity:.8; white-space:pre-wrap; }

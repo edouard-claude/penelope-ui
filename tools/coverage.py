@@ -23,6 +23,7 @@ special = {
     'session.fork':'Commande /fork',
     'mem.forget':'Commande /oublie',
     'restart':'Commande /restart',
+    'chat.voice':'État local et reçus du dialogue vocal sur le Mac',
     'chat.send':'Chat via la sync et le CLI du Mac',
     'chat.stream':'Flux du CLI. Le chat partagé affiche les états puis la réponse.',
     'session.new':'Création différée par la sync au premier envoi',

@@ -553,6 +553,26 @@ fn PhoneAccessButton() -> Element {
 }
 
 #[cfg(all(feature = "desktop", target_os = "macos"))]
+fn open_voice_thread(thread: &str) -> bool {
+    let Some(home) = std::env::var_os("PENELOPE_V2_HOME").map(std::path::PathBuf::from) else {
+        return false;
+    };
+    if !home.is_absolute()
+        || !home.join(".penelope-v2").is_file()
+        || !thread.starts_with("ui-")
+        || thread.len() > 39
+    {
+        return false;
+    }
+    let path = home.join("state/voice-thread");
+    let tmp = path.with_extension(uuid::Uuid::new_v4().to_string());
+    std::fs::write(&tmp, thread)
+        .and_then(|_| std::fs::rename(tmp, path))
+        .is_ok()
+        && open_phone_access(None)
+}
+
+#[cfg(all(feature = "desktop", target_os = "macos"))]
 fn open_phone_access(resume: Option<&std::path::Path>) -> bool {
     let helper = std::env::current_exe().ok().and_then(|path| {
         let contents = path.parent()?.parent()?;
@@ -565,6 +585,11 @@ fn open_phone_access(resume: Option<&std::path::Path>) -> bool {
     });
     helper.is_some_and(|app| {
         let mut open = std::process::Command::new("/usr/bin/open");
+        if let Some(home) = std::env::var_os("PENELOPE_V2_HOME") {
+            let mut var = std::ffi::OsString::from("PENELOPE_V2_HOME=");
+            var.push(home);
+            open.arg("--env").arg(var);
+        }
         if let Some(marker) = resume {
             // Un événement d’ouverture du marqueur ne rouvre pas le menu déjà lancé.
             open.arg("-g").arg("-a").arg(&app).arg(marker);

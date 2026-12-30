@@ -64,6 +64,11 @@ private final class AccessDelegate: NSObject, NSApplicationDelegate, NSPopoverDe
   private func showMenu() {
     guard let button = item?.button, !panel.isShown else { return }
     guard let screen = button.window?.screen ?? NSScreen.main else { return }
+    if !voice.active, let home = ProcessInfo.processInfo.environment["PENELOPE_V2_HOME"],
+      let thread = try? String(contentsOfFile: home + "/state/voice-thread", encoding: .utf8),
+      thread.hasPrefix("ui-"), thread.count <= 39 {
+      voice.thread = thread
+    }
     let height: CGFloat = voice.active || !voice.paired ? 560 : 350
     panel.contentSize = NSSize(width: 350, height: min(height, screen.visibleFrame.height - 48))
     NSApp.activate(ignoringOtherApps: true)
@@ -117,6 +122,7 @@ private struct AccessMenu: View {
           Text("Pénélope").foregroundStyle(.secondary)
         }
         Text(voice.status).font(.callout).foregroundStyle(.secondary)
+        if voice.listening || voice.muted { VoiceControls(voice: voice) }
         Divider()
         let verification = voice.verification
         if !verification.isEmpty {
@@ -205,6 +211,7 @@ private struct AccessMenu: View {
             "Active la liaison pour gérer les autorisations de ton iPhone. Le dialogue vocal est facultatif."
           ).foregroundStyle(.secondary).multilineTextAlignment(.center)
           HStack {
+            Text("Fil · " + voice.thread).font(.caption)
             Button("Parler sur ce Mac") { voice.begin() }.buttonStyle(.borderedProminent)
             if voice.revoking {
               Button("Réessayer la révocation") { voice.revoke() }

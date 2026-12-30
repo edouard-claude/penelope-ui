@@ -34,6 +34,9 @@ pub fn Composer() -> Element {
                     "Voir"
                 }
             }
+            if cfg!(all(feature="web",not(feature="apple-shell"))){
+                WebVoice{key:"{a.threads[i].session}",thread:a.threads[i].session.clone()}
+            }
             attachments::Chip{}
             actions::Suggestions{}
             textarea {
@@ -53,8 +56,13 @@ pub fn Composer() -> Element {
                 attachments::Add{key:"{a.threads[i].session}"}
                 attachments::Connections{key:routes::host(&a)}
                 if cfg!(feature="apple-shell"){
-                    button{aria_label:"Conversation vocale",id:"voice",onclick:move |_|{let _=document::eval("window.webkit.messageHandlers.penelope.postMessage('voice')");},Icon{name:"mic"}}
+                    button{aria_label:"Conversation vocale",id:"voice",onclick:move |_|{
+                        let thread=s.read().threads[i].session.clone();
+                        let bridge=document::eval("window.webkit.messageHandlers.penelope.postMessage({voice:await dioxus.recv()})");
+                        let _=bridge.send(thread);
+                    },Icon{name:"mic"}}
                 }else if cfg!(all(feature="desktop",unix)){
+                    MacVoice{}
                     routes::MacSettings{}
                 }
                 span { class: "grow" }
@@ -436,4 +444,48 @@ fn quick_mcp() -> Element {
     return rsx! {crate::settings::QuickMcp{}};
     #[cfg(not(feature = "apple-shell"))]
     rsx! {}
+}
+
+#[component]
+fn MacVoice() -> Element {
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    {
+        let s = store();
+        let mut unavailable = use_signal(|| false);
+        rsx! {
+            button {aria_label:"Conversation vocale sur le Mac",onclick: move |_|{
+                let a=s.read();
+                unavailable.set(!open_voice_thread(&a.threads[a.ti].session));
+            },Icon{name:"mic"}}
+            if unavailable(){small{"Profil vocal V2 indisponible"}}
+        }
+    }
+    #[cfg(not(all(feature = "desktop", target_os = "macos")))]
+    rsx! {}
+}
+
+#[component]
+fn WebVoice(thread: String) -> Element {
+    use_drop(|| {
+        let _ = document::eval("window.stopLocalVoice?.()");
+    });
+    rsx! {
+        details{id:"local-voice","data-thread":thread,
+            onmounted: move |_|{let _=document::eval(include_str!("voice.js"));},
+            summary{Icon{name:"mic"} span{id:"voice-status",role:"status","Voix · micro coupé"}}
+            small{id:"voice-session","Code local de penelope voice --web"}
+            div{class:"row",
+                input{id:"voice-key",r#type:"password",autocomplete:"off",placeholder:"Code à usage unique",aria_label:"Code vocal local"}
+                button{id:"voice-connect","Parler"}
+                button{id:"voice-end","Arrêter"}
+            }
+            div{class:"row",
+                button{id:"voice-mic","Couper le micro"}
+                button{id:"voice-sound","Couper le son"}
+                button{id:"voice-cut","Interrompre"}
+            }
+            div{id:"voice-text"}
+            div{id:"voice-answer"}
+        }
+    }
 }
