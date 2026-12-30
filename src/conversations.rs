@@ -12,7 +12,9 @@ impl State {
         self.thread(i)
     }
     fn remove_thread(&mut self, i: usize) {
+        let thread = self.threads[i].session.clone();
         if self.workspace.remove_thread(i) {
+            self.tracking.forget(&thread);
             self.modal = None;
             self.save_metadata()
         }
@@ -62,9 +64,9 @@ fn empty_threads_and_local_removal() {
     s.threads[0].draft = "brouillon".into();
     s.fresh();
     assert_eq!(s.threads.len(), 2);
-    s.flows[0].thread = Some(1);
+    let selected = s.threads[1].session.clone();
     s.remove_thread(0);
-    assert_eq!(s.flows[0].thread, Some(0));
+    assert_eq!(s.threads[0].session, selected);
     assert_eq!(s.ti, 0);
     s.receive(
         serde_json::json!({"seq":2,"turns":[{"session":"ui-main","question":"invisible"}]}),

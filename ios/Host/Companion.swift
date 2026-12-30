@@ -37,22 +37,12 @@ final class BundleFiles: NSObject, WKURLSchemeHandler {
   func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-private struct Cache: Decodable {
-  struct Run: Decodable {
-    struct Step: Decodable {}
-    struct Definition: Decodable { let nodes: [Step] }
-    struct Entry: Decodable { init(from decoder: Decoder) throws {} }
-    let state: String
-    let flow: Definition
-    let history: [Entry]
-  }
-  let runs: [Run]
-}
 
 private struct ViewState: Decodable {
   let snapshot: String
-  let runs: [Mission]
-  let current: Int
+  let version: Int
+  let missions: [Mission]
+  let current: String?
   let tracking: Bool
   let thread: String?
   let tab: String
@@ -117,7 +107,6 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   @Published var ready = false
   @Published var error: String?
   @Published var push = "Non connecté"
-  @Published var sharing: URL?
   private var pending: String?
   let chatFollow = ChatFollow()
   private var last: ViewState?
@@ -244,18 +233,8 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       }
       return
     }
-    if let file = map["export"] as? String, let name = map["name"] as? String,
-      name.range(of: "^[a-z0-9-]{1,64}$", options: .regularExpression) != nil
-    {
-      let url = URL.temporaryDirectory.appendingPathComponent(name + ".workflow.json")
-      do {
-        try Data(file.utf8).write(to: url, options: [.atomic, .completeFileProtection])
-        sharing = url
-      } catch { self.error = error.localizedDescription }
-      return
-    }
     guard let data = try? JSONSerialization.data(withJSONObject: map),
-      let state = try? JSONDecoder().decode(ViewState.self, from: data)
+      let state = try? JSONDecoder().decode(ViewState.self, from: data), state.version == 2
     else { return }
     let before = last
     last = state
@@ -267,19 +246,20 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       }
     }
     if state.tab != tab { tab = state.tab }
-    let count = state.runs.filter { $0.status == "Waiting" }.count
+    let count = state.missions.filter { $0.status == "Waiting" }.count
     if count != waiting { waiting = count }
     writing?.cancel()
     writing = Task {
       try? await Task.sleep(for: .milliseconds(220))
       if !Task.isCancelled { save() }
     }
-    if before?.runs != state.runs || before?.tracking != state.tracking
+    if before?.missions != state.missions || before?.tracking != state.tracking
       || before?.current != state.current
     {
       if let before, alerts {
-        for run in state.runs where run.status == "Waiting" || run.finished {
-          if before.runs.first(where: { $0.id == run.id })?.status != run.status { notify(run) }
+        for run in state.missions where run.status == "Waiting" || run.finished {
+          if let previous = before.missions.first(where: { $0.id == run.id }),
+             previous.status != "Unknown", previous.status != run.status { notify(run) }
         }
       }
       Task { await reconcile() }
@@ -342,11 +322,12 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   func open(_ url: URL) {
     guard url.scheme == "penelope" else { return }
     switch url.host {
-    case "run": if let id = Int(url.lastPathComponent), id >= 0 { navigate("run:\(id)") }
+    case "mission": navigate("mission:\(url.lastPathComponent)")
+    case "run", "workflows": navigate("historique")
     case "chat":
       let thread = url.lastPathComponent
       navigate(ChatStatus.validThread(thread) ? "thread:\(thread)" : "chat")
-    case "new", "missions", "workflows", "memory", "rules", "inbox": navigate(url.host!)
+    case "new", "missions", "memory", "rules", "inbox": navigate(url.host!)
     default: break
     }
   }
@@ -397,7 +378,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     content.categoryIdentifier = "MISSION"
     content.sound = .default
     content.threadIdentifier = "mission-\(run.id)"
-    content.userInfo = ["run": run.id]
+    content.userInfo = ["mission": run.id]
     center.add(
       UNNotificationRequest(identifier: "mission-\(run.id)", content: content, trigger: nil)
     ) { _ in }
@@ -409,23 +390,12 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   }
   func reconcile() async {
     chatFollow.reconcile(track: track, alerts: alerts)
-    let runs: [Mission]
-    if let last {
-      runs = last.runs
-    } else {
-      guard let file = try? Data(contentsOf: store),
-        let cached = try? JSONDecoder().decode(Cache.self, from: file)
-      else { return }
-      runs = cached.runs.enumerated().map { item in
-        Mission(
-          id: item.offset, status: item.element.state, count: item.element.history.count,
-          total: item.element.flow.nodes.count - 1)
-      }
-    }
-    if alerts { try? await center.setBadgeCount(runs.filter { $0.status == "Waiting" }.count) }
-    for activity in Activity<RunAttributes>.activities {
+    guard let last else { return }
+    let missions = last.missions
+    if alerts { try? await center.setBadgeCount(missions.filter { $0.status == "Waiting" }.count) }
+    for activity in Activity<MissionAttributes>.activities {
       guard !Task.isCancelled else { return }
-      let found = runs.first(where: { $0.id == activity.attributes.run })
+      let found = missions.first(where: { $0.id == activity.attributes.id })
       if !track || found == nil || found!.finished {
         await activity.end(
           found.map { ActivityContent(state: $0, staleDate: nil) }, dismissalPolicy: .immediate)
@@ -434,13 +404,13 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
           ActivityContent(state: found, staleDate: Date().addingTimeInterval(900)))
       }
     }
-    guard let last, track, last.tracking, UIApplication.shared.applicationState == .active,
-      let run = last.runs.first(where: { $0.id == last.current }), !run.finished,
-      !Activity<RunAttributes>.activities.contains(where: { $0.attributes.run == run.id })
+    guard track, last.tracking, UIApplication.shared.applicationState == .active,
+      let run = last.missions.first(where: { $0.id == last.current }), run.active,
+      !Activity<MissionAttributes>.activities.contains(where: { $0.attributes.id == run.id })
     else { return }
     do {
       _ = try Activity.request(
-        attributes: RunAttributes(run: run.id),
+        attributes: MissionAttributes(id: run.id),
         content: ActivityContent(state: run, staleDate: Date().addingTimeInterval(900)),
         pushType: nil)
     } catch { self.error = "Activité en direct indisponible. Vérifie les réglages iOS." }

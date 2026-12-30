@@ -2,20 +2,25 @@ import ActivityKit
 import Foundation
 
 struct Mission: Codable, Hashable {
-  let id: Int
+  let id: String
   let status: String
   let count: Int
-  let total: Int
 
-  var finished: Bool { status == "Done" || status == "Stopped" }
+
+  var active: Bool { ["Running", "Waiting", "Paused"].contains(status) }
+  var finished: Bool { ["Done", "Stopped", "Budget", "Failed", "Blocked", "Reported"].contains(status) }
   var title: String {
     switch status {
     case "Waiting": return "Validation requise"
     case "Running": return "Mission en cours"
     case "Paused": return "Mission en pause"
     case "Done": return "Mission terminée"
+    case "Blocked": return "Mission bloquée"
+    case "Failed": return "Mission en échec"
+    case "Budget": return "Limite atteinte"
+    case "Reported": return "Résultat à vérifier"
     case "Stopped": return "Mission arrêtée"
-    default: return "Ouvrir Pénélope"
+    default: return "État inconnu"
     }
   }
   var icon: String {
@@ -27,10 +32,10 @@ struct Mission: Codable, Hashable {
     default: return "stop.circle"
     }
   }
-  var url: URL { URL(string: "penelope://run/\(id)")! }
+  var url: URL? { URL(string: "penelope://mission/\(id)") }
 }
 
-struct RunAttributes: ActivityAttributes {
+struct MissionAttributes: ActivityAttributes {
   typealias ContentState = Mission
-  let run: Int
+  let id: String
 }

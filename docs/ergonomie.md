@@ -16,7 +16,7 @@ Le point de départ est la fréquence déclarée par le propriétaire. Neuf ouve
 | Choisir le moteur local | Modèles du Mac sous le message | Réglages puis Piloter le Mac puis Modèles |
 | Choisir le secours | Moteur actif sous le message | Même sélecteur |
 | Suivre une exécution ou une approbation | Missions | Missions |
-| Concevoir un workflow ou un widget | Déplier Atelier | Onglet Atelier |
+| Concevoir un widget | Déplier Atelier | Onglet Atelier |
 | Planifier, suspendre ou reprendre un travail | Atelier puis Automatisations | Même hiérarchie |
 | Gérer les souvenirs et les notes | Atelier puis Mémoire | Même hiérarchie |
 | Gérer les MCP, skills, secrets et hooks | Réglages ou ⌘ , | Réglages puis Piloter le Mac |

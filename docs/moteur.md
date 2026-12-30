@@ -26,7 +26,7 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `session.title` | Commande /title |
 | `session.fork` | Commande /fork |
 | `session.rewind` | Commande /rewind |
-| `session.compact` | Commande /compact |
+| `session.compact` | À vérifier |
 | `session.export` | Commande /export |
 | `session.purge` | Commande /purge |
 | `session.purge_preview` | Conversation › Estimer la purge du fil |
@@ -64,18 +64,18 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `skill.rollback` | Skills ou /skill rollback |
 | `skill.reload` | Réglages › Skills |
 | `skill.install` | Skills › Installer une skill (desktop) |
-| `wf.list` | Workflows › Workflows du Mac |
-| `wf.show` | Workflows › Définition du workflow |
-| `wf.validate` | Workflows › Valider le workflow du Mac |
-| `wf.run` | Workflows › Lancer ou /run |
-| `wf.runs` | Workflows › Exécutions du Mac |
-| `wf.trace` | Workflows › Suivi de l’exécution |
-| `wf.control` | Workflows › Pause, reprise, décision et arrêt |
-| `wf.worktrees` | Workflows › Espaces de travail Git |
-| `wf.plan.show` | Conversation › Plan de travail du fil |
-| `wf.plan.go` | Conversation › Plan de travail du fil › Lancer ce plan |
+| `wf.list` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.show` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.validate` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.run` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.runs` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.trace` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.control` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.worktrees` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.plan.show` | Retiré de la surface V2 pendant la transition du compagnon |
+| `wf.plan.go` | Retiré de la surface V2 pendant la transition du compagnon |
 | `schedule.list` | Automatisations › Planifications du Mac |
-| `schedule.add` | Automatisations › Planifier un workflow |
+| `schedule.add` | Retiré de la surface V2 pendant la transition du compagnon |
 | `schedule.rm` | Automatisations › Supprimer la planification |
 | `schedule.pause` | Automatisations › Mettre en pause |
 | `schedule.resume` | Automatisations › Reprendre la planification |
@@ -88,7 +88,7 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `policy.revoke` | Missions › Révoquer une autorisation |
 | `quiet` | Commande /quiet |
 | `mem.search` | Mémoire › Rechercher un souvenir |
-| `mem.show` | Commande /pratique |
+| `mem.show` | À vérifier |
 | `mem.history` | Mémoire › Historique d’une note |
 | `mem.restore` | Mémoire › Restaurer une version |
 | `mem.reindex` | Mémoire › Réindexer la mémoire |
@@ -102,10 +102,10 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `mem.forget` | Commande /oublie |
 | `mem.candidates` | Mémoire › Souvenirs proposés |
 | `mem.split` | Mémoire › Proposer de scinder un souvenir |
-| `mem.dream` | Commande /dream |
+| `mem.dream` | À vérifier |
 | `mem.learned` | Commande /appris |
 | `mem.signals` | Mémoire › Signaux d’un souvenir |
-| `mem.audit` | Commande /audit |
+| `mem.audit` | À vérifier |
 | `mem.retry_rejected` | Mémoire › Retraiter les entrées rejetées |
 | `mem.reclaim` | Mémoire › Examiner les doublons |
 | `mem.diff` | Mémoire › Changements de mémoire |

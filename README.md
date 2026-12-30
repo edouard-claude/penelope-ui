@@ -8,21 +8,13 @@
 
 **Commencer une mission sur le Mac, la suivre sur l’iPhone et garder la main sur les décisions.**
 
-Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claude/penelope), une assistante personnelle qui travaille sur ton Mac. Le chat, l’éditeur et les réglages partagent leurs composants Rust et Dioxus. Sur iPhone, trois onglets donnent accès aux conversations, aux missions et à l’atelier.
+Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claude/penelope), une assistante personnelle qui travaille sur ton Mac. Le chat, le suivi des missions et les réglages partagent leurs composants Rust et Dioxus. Sur iPhone, trois onglets donnent accès aux conversations, aux missions et à l’atelier.
 
 [Installation](#lancer-linterface) · [iPhone](docs/ios.md) · [Voix](docs/voix.md) · [Architecture](docs/architecture.md) · [Sync](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) · [Relais](https://github.com/edouard-claude/penelope-relay) · [Contribuer](CONTRIBUTING.md)
 
-![Éditeur de workflows au format bureau, avec les étapes au centre et les propriétés à droite](docs/assets/workflow.png)
+## Suivre une mission
 
-*Le modèle de revue de code ouvert dans l’éditeur. Capture du rendu web au format bureau.*
-
-## Du chat à l’exécution
-
-> Prépare une revue hebdomadaire de mes notes. Montre-moi la synthèse avant de la publier. Si je demande des corrections, reviens à la rédaction.
-
-1. **Décrire.** Le modèle propose un brouillon. Le client contrôle les étapes, les branchements et les sorties de boucle.
-2. **Ajuster.** Déplace un nœud, modifie sa consigne ou relie la décision à une étape précédente. La publication sur le Mac demande une action explicite.
-3. **Suivre.** Le moteur fournit la trace de l’exécution. Une décision s’applique au passage courant dans la boucle. Un ancien clic ne valide pas le passage suivant.
+Depuis la conversation, ouvre **Suivre la mission du fil**. Choisis un fil connu dans Missions pour consulter son dernier état, son budget et la note de vérification. La lecture ne démarre rien. Le Mac doit confirmer l’identité de la mission avant un arrêt. Les artefacts V1 restent consultables en lecture seule.
 
 Les cartes d’approbation affichent les choix autorisés par le moteur. La consultation sur iPhone démarre sur demande. Chaque décision nécessite sa propre authentification.
 
@@ -54,7 +46,7 @@ Le moteur compose des cartes, listes, graphiques à barres, indicateurs, jauges 
   <img src="docs/ios-atelier.png" width="30%" alt="Atelier et réglages du Mac">
 </p>
 
-Tape `/` pour retrouver une commande. Depuis l’atelier, ouvre un workflow ou consulte les réglages du Mac associé. Le contrôle distant nécessite une autorisation sur le Mac et une authentification sur le téléphone.
+Tape `/` pour retrouver une commande. Depuis l’atelier, consulte les réglages du Mac associé. Le contrôle distant nécessite une autorisation sur le Mac et une authentification sur le téléphone.
 
 **Qui répond quand tu changes de réseau ?** Le [moteur du Mac](https://github.com/edouard-claude/penelope) reste prioritaire, même en 5G. Pour la voix et les approbations, [Pénélope Relay](https://github.com/edouard-claude/penelope-relay) aide l’iPhone à joindre le Mac par WebRTC.
 
@@ -71,7 +63,6 @@ cd penelope-ui
 cargo run --locked
 ```
 
-Pour explorer l’éditeur sans moteur, ouvre **Atelier → Workflows** et clique sur le crayon d’un modèle. Les commandes du Mac et le chat partagé nécessitent leurs services respectifs.
 
 | Usage | Prérequis |
 | --- | --- |

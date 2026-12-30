@@ -1,8 +1,8 @@
 import XCTest
 
-final class WorkflowTests: XCTestCase {
+final class MissionTests: XCTestCase {
   @MainActor
-  func testWorkflow() {
+  func testMission() {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-DemoTest", "-FreshSession"]
@@ -20,10 +20,12 @@ final class WorkflowTests: XCTestCase {
       el.tap()
     }
     tap("tab-atelier")
-    tap("Workflows")
-    tap("Nouveau")
-    tap("Étape")
-    XCTAssertTrue(app.buttons["Détails et journal"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Workflows"].firstMatch.exists)
+    tap("tab-missions")
+    XCTAssertTrue(app.buttons["Ouvrir la conversation"].firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["Reprendre"].exists)
+    XCTAssertFalse(app.buttons["Lancer"].exists)
+    tap("Ouvrir la conversation")
+    XCTAssertTrue(app.textViews["Message"].firstMatch.waitForExistence(timeout: 5))
   }
 }

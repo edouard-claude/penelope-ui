@@ -46,8 +46,7 @@ Sur le Mac, dans **Accès iPhone**, coche **Autoriser les consultations** pour l
 | `/accueil`, `/help` | Ouvrir le parcours de personnalisation ou le catalogue de commandes. |
 | `/mcp`, `/p`, `/logs` | Gérer les serveurs, préparer un prompt MCP avant envoi ou consulter les journaux d’un serveur avec `/logs mcp nom`. Sans serveur, `/logs` ouvre la rubrique Moteur. |
 | `/skills`, `/skill` | Ouvrir la liste, afficher une skill par son nom ou confirmer sa restauration avec `/skill rollback nom`. |
-| `/wf`, `/runs`, `/schedules` | Ouvrir les workflows, les missions ou les automatisations. |
-| `/run`, `/resume` | Confirmer le lancement d’un workflow avec ses paramètres ou la reprise d’une exécution. |
+| `/schedules` | Consulter les automatisations. |
 | `/approvals`, `/policies` | Examiner les décisions en attente ou lire les règles d’autorisation. |
 | `/status`, `/doctor`, `/config` | Consulter l’état, le diagnostic ou les réglages. |
 | `/restart`, `/upgrade` | Confirmer le redémarrage ou vérifier la version. Les options `install` et `rollback` demandent confirmation et peuvent redémarrer le moteur. |

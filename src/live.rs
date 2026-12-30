@@ -112,24 +112,24 @@ pub fn Badge() -> Element {
 }
 
 #[component]
-pub fn Activity(rules: bool) -> Element {
+pub fn Activity() -> Element {
     let s = store();
     let a = s.read();
     let data = a.runtime("snapshot");
-    let key = if rules { "rules" } else { "runs" };
+    let key = "rules";
     let items = data[key].as_array().cloned().unwrap_or_default();
     rsx! {
         section{class:"real-list",
             div{class:"row",b{"Sur le Mac"}}
             if items.is_empty(){small{if data.is_null(){"En attente du Mac"}else{"Aucune activité partagée"}}}
             for row in items{
-                Job{row:row.clone(),rules}
+                Job{row:row.clone()}
             }
         }
     }
 }
 #[component]
-fn Job(row: Value, rules: bool) -> Element {
+fn Job(row: Value) -> Element {
     let mut s = store();
     let state = row["state"].as_str().unwrap_or_default();
     let active = row["active"] == true;
@@ -153,14 +153,14 @@ fn Job(row: Value, rules: bool) -> Element {
     rsx! {
         div{class:"real-job",
             div{class:"row",b{class:"cut grow",{row["name"].as_str().unwrap_or_default()}} small{"{label}"}}
-            small{{row[if rules{"expr"}else{"label"}].as_str().unwrap_or_default()}}
+            small{{row["expr"].as_str().unwrap_or_default()}}
             div{class:"row",
-                if !rules{button{class:"outline",disabled:!actions::controls(&s.read()),onclick:move |_|execution::follow(s,id.clone()),"Suivre dans Workflows"}}
-                else {
+                if let Some(tool)=tools::TOOLS.iter().find(|t|t.method==if active {"schedule.pause"} else {"schedule.resume"}) {
                     button{class:"outline",disabled:!actions::controls(&s.read()),onclick:move |_| {
                         let id=id.clone();
                         spawn(async move {
-                            let result=actions::call(penelope_companion::execution::schedule(&id,!active)).await;
+                            let Some(packet)=tool.request("",&id,"","",true) else{return};
+                            let result=actions::call(packet).await;
                             s.write().error=match result {Ok(_)=>"Planification modifiée sur le Mac.",Err(e)=>e}.into();
                         });
                     },"{title}"}
@@ -177,11 +177,10 @@ fn received_draft_replaces_pending_once() {
     assert!(a.threads[0].posts[0].active);
     data["seq"] = json!(2);
     data["turns"][0]["result"] = json!({"host":"mac","state":"answered","artifact":{"kind":"workflow","name":"Analyse","steps":[{"name":"Lecture","prompt":"Analyser","next":0}]}});
-    let before = a.flows.len();
     a.receive(data.clone(), false);
     a.receive(data, false);
     assert!(!a.threads[0].posts[0].active);
-    assert_eq!(a.flows.len(), before + 1);
-    assert_eq!(a.threads[0].posts[0].flow, Some(before));
-    assert_eq!(a.flows[before].name, "Analyse");
+    assert_eq!(a.threads[0].posts.len(), 1);
+    assert!(a.threads[0].posts[0].flow.is_some());
+    assert!(a.link.queue.is_empty());
 }

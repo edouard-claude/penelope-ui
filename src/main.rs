@@ -8,11 +8,10 @@ mod attachments;
 mod catalog;
 mod context_meter;
 mod conversations;
-mod editor;
-mod execution;
 mod live;
 mod markdown;
 mod metrics;
+mod missions;
 mod mobile;
 use penelope_companion::{Workspace, model};
 mod owner;
@@ -64,13 +63,8 @@ struct State {
     command: Option<actions::Request>,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     modal: Option<String>,
-    #[cfg_attr(feature = "apple-shell", serde(skip))]
-    publishing: bool,
-    #[cfg_attr(feature = "apple-shell", serde(skip))]
-    polling: bool,
-    #[cfg_attr(feature = "apple-shell", serde(skip))]
-    monitor: usize,
-    ask: String,
+    #[cfg_attr(feature = "apple-shell", serde(default))]
+    tracking: missions::Tracking,
     #[cfg_attr(feature = "apple-shell", serde(skip))]
     widget_focus: String,
 }
@@ -99,10 +93,7 @@ impl State {
             query: None,
             command: None,
             modal: None,
-            publishing: false,
-            polling: false,
-            monitor: 0,
-            ask: EXAMPLE.into(),
+            tracking: Default::default(),
             widget_focus: String::new(),
         }
     }
@@ -110,19 +101,19 @@ impl State {
         match self.page {
             Chat => self.has_thread_notes(),
             Atelier | Widgets => false,
-            Missions => !self.runs.is_empty(),
-            Rules => !self.rules.is_empty(),
+            Missions | Rules => false,
             _ => true,
         }
     }
     fn nav(&mut self, p: Page) {
         self.drawer = 0;
         self.page = p;
+        self.tracking.selected = None;
+        self.tracking.leave();
         self.widget_focus.clear();
         self.command = None;
         self.query = None;
         self.error.clear();
-        self.pending = None;
         self.modal = None;
     }
     fn thread(&mut self, i: usize) {
@@ -132,44 +123,17 @@ impl State {
         }
         self.nav(Chat)
     }
-    fn ask_chat(&mut self) {
-        self.fresh();
-        self.workspace.threads[self.workspace.ti].draft = self.ask.clone();
-    }
-    fn send(&mut self, force: bool) {
+    fn send(&mut self) {
         let q = std::mem::take(&mut self.workspace.threads[self.workspace.ti].draft)
             .trim()
             .to_owned();
         if q.is_empty() {
             return;
         }
-        if !force && actions::intercept(self, &q) {
+        if actions::intercept(self, &q) {
             return;
         }
-        self.enqueue(Workspace::message(q, force));
-    }
-    fn editor(&mut self, i: usize) {
-        self.fi = i;
-        self.node = self.flows[i].entry;
-        self.undo.clear();
-        self.redo.clear();
-        self.nav(Editor)
-    }
-    fn copy_edit(&mut self, i: usize) {
-        let j = self.editable(i);
-        self.editor(j)
-    }
-    fn select(&mut self, id: usize) {
-        self.workspace.select(id);
-        self.right = true;
-        self.drawer = 2;
-    }
-    fn watch(&mut self, i: usize) {
-        self.ri = i;
-        self.fi = self.runs[i].source;
-        self.node = self.flows[self.fi].entry;
-        self.monitor = 75;
-        self.nav(Live)
+        self.enqueue(q);
     }
 }
 type Store = Signal<State>;
@@ -244,27 +208,19 @@ fn App() -> Element {
         }
     });
     live::use_live(s);
-    execution::use_monitor(s);
+    missions::use_monitor(s);
     let a = s.read();
     let p = a.page;
     let rank = match p {
         Chat => 0,
         Missions => 1,
-        Library => 2,
-        Editor => 3,
-        Live => 4,
         Memory => 5,
         Rules => 6,
         Widgets => 7,
         Atelier => 8,
+        _ => 2,
     };
-    let mode = if p == Chat {
-        ""
-    } else if matches!(p, Editor | Live) {
-        "dashboard visual"
-    } else {
-        "dashboard"
-    };
+    let mode = if p == Chat { "" } else { "dashboard" };
     let native = if cfg!(feature = "apple-shell") {
         "apple-shell"
     } else {
@@ -322,7 +278,6 @@ fn App() -> Element {
                     x.query = None;
                     x.modal = None;
                     x.error.clear();
-                    x.pending = None;
                     x.drawer = 0;
                 }
             },
@@ -332,16 +287,10 @@ fn App() -> Element {
                 main {
                     Top {}
                     mobile::PhoneBar {}
-                    if matches!(p, Editor | Live) {
-                        editor::Canvas {}
-                    } else {
                         div { id: "feed", class: "scroll grow",
                             div { class: "wrap conversation",
                                 match p {
                                     Atelier => rsx!{mobile::AtelierView{}},
-                                    Library => rsx! {
-                                        panels::LibraryView {}
-                                    },
                                     Chat => rsx! {
                                         panels::ChatView {}
                                     },
@@ -354,7 +303,6 @@ fn App() -> Element {
                                 }
                             }
                         }
-                    }
                     if p == Chat {
                         if let Some(req) = &a.command {
                             actions::ReplyCard {key:"{req.id}",req:req.clone()}
@@ -363,14 +311,7 @@ fn App() -> Element {
                     }
                 }
                 article {
-                    match p {
-                        Editor | Live => rsx! {
-                            editor::Inspector {}
-                        },
-                        _ => rsx! {
-                            panels::Details {}
-                        },
-                    }
+                    panels::Details {}
                 }
             }
             if preferences() { Preferences {} }
@@ -378,7 +319,6 @@ fn App() -> Element {
             footer {
                 live::Badge {}
                 span { class: "grow" }
-                if p==Live {"Exécution du Mac"}
                 Btn {
                     icon: "command",
                     label: "Commandes",
@@ -398,9 +338,8 @@ fn App() -> Element {
         }
     }
 }
-const NAV: [(Page, &str, &str); 5] = [
+const NAV: [(Page, &str, &str); 4] = [
     (Missions, "layers", "Missions"),
-    (Library, "workflow", "Workflows"),
     (Rules, "clock-3", "Automatisations"),
     (Memory, "brain", "Mémoire"),
     (Widgets, "blocks", "Widgets"),
@@ -417,18 +356,7 @@ fn Sidebar() -> Element {
     let mut preferences = use_context::<Signal<bool>>();
     let mut s = store();
     let a = s.read();
-    let data = a.runtime("snapshot");
-    let active = data["runs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|r| r["state"] == "running")
-        .collect::<Vec<_>>();
-    let count = active.len();
-    let waiting = active
-        .iter()
-        .filter(|r| r["choices"].as_array().is_some_and(|c| !c.is_empty()))
-        .count();
+    let (count, waiting) = a.tracking.counts();
     rsx! {
         aside {
             div { class: "brand",
@@ -461,7 +389,7 @@ fn Sidebar() -> Element {
                     details{class:"atelierGroup",open:!matches!(a.page,Chat|Missions),
                         summary{Icon{name:"blocks"}"Atelier" span{class:"grow"}Icon{name:"chevron-right"}}
                         for (page,icon,title) in NAV.into_iter().skip(1){
-                            button{class:if a.page==page||page==Library&&matches!(a.page,Editor|Live){"active"}else{""},
+                            button{class:if a.page==page{"active"}else{""},
                                 onclick:move |_|s.write().nav(page),Icon{name:icon}"{title}"}
                         }
                     }
@@ -535,21 +463,19 @@ fn Top() -> Element {
                         class: "active",
                         onclick: move |_| {
                             let mut a = s.write();
-                            if a.page==Widgets{a.widget_focus.clear()}else if matches!(a.page, Editor | Live) {
-                                a.nav(Library)
-                            } else {
+                            if a.page==Widgets{a.widget_focus.clear()} else {
                                 a.drawer = if a.drawer == 2 { 0 } else { 2 };
                                 a.right = !a.right;
                             }
                         },
-                        Icon { name: "workflow" }
+                        Icon { name: "layers" }
                         {
                             match a.page {
                                 Missions => "Missions",
                                 Memory => "Mémoire",
                                 Rules => "Automatisations",
                                 Widgets => "Widgets",
-                                _ => "Workflows",
+                                _ => "Atelier",
                             }
                         }
                     }

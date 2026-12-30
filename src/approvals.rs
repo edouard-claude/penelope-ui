@@ -110,7 +110,6 @@ fn label(a: &Value, k: &str) -> &'static str {
     match k {
         "once" if a["checkpoint"] == true => "Continuer",
         "once" if a["clash"] == true => "Remplacer",
-        "once" if a["subject"] == "workflow_start" => "Lancer",
         "once" if a["kind"] == "memory_proposal" => "Mémoriser",
         "once" if a["kind"] == "plan_proposal" || a["kind"] == "config_change" => "Appliquer",
         "once" => "Autoriser une fois",
@@ -154,7 +153,7 @@ fn Card(card: Value, thread: String) -> Element {
     let title = match subject {
         "http_fetch" => "Consulter une page web",
         "shell_exec" => "Exécuter une commande",
-        "workflow_start" => "Démarrer un workflow",
+        "workflow_start" => return rsx! {small{"Historique V1 · lecture seule"}},
         _ => subject,
     };
     let risk = match card["risk"].as_str() {

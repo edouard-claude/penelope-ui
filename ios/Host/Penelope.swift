@@ -59,8 +59,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
       await MainActor.run { Companion.shared.navigate("thread:\(thread)") }
       return
     }
-    let id = response.notification.request.content.userInfo["run"] as? Int
-    await MainActor.run { Companion.shared.navigate(id.map { "run:\($0)" } ?? "inbox") }
+    let id = response.notification.request.content.userInfo["mission"] as? String
+    await MainActor.run { Companion.shared.navigate(id.map { "mission:\($0)" } ?? "inbox") }
   }
 }
 struct OpenMissions: AppIntent {
@@ -126,13 +126,6 @@ private struct Welcome: View {
     }
   }
 }
-struct Share: UIViewControllerRepresentable {
-  let file: URL
-  func makeUIViewController(context: Context) -> UIActivityViewController {
-    UIActivityViewController(activityItems: [file], applicationActivities: nil)
-  }
-  func updateUIViewController(_ view: UIActivityViewController, context: Context) {}
-}
 struct Preferences: View {
   @ObservedObject var host: Companion
   let voiceActive: Bool
@@ -164,7 +157,7 @@ struct Preferences: View {
           )
           .disabled(!ActivityAuthorizationInfo().areActivitiesEnabled)
           if host.track {
-            Text("Activités en cours : \(Activity<RunAttributes>.activities.count + Activity<ChatAttributes>.activities.count)")
+            Text("Activités en cours : \(Activity<MissionAttributes>.activities.count + Activity<ChatAttributes>.activities.count)")
               .accessibilityIdentifier("live-count")
           }
           if host.alerts {
@@ -275,11 +268,6 @@ struct MobileRoot: View {
       .preferredColorScheme(.dark)
       .sheet(isPresented: $host.showVoice) { VoiceSheet(voice: voice) }
       .sheet(isPresented: $host.preferences) { Preferences(host: host,voiceActive:voice.active) }
-      .sheet(
-        isPresented: Binding(get: { host.sharing != nil }, set: { if !$0 { host.sharing = nil } })
-      ) {
-        if let url = host.sharing { Share(file: url) }
-      }
       .alert(
         "Pénélope",
         isPresented: Binding(get: { host.error != nil }, set: { if !$0 { host.error = nil } })

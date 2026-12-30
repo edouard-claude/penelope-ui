@@ -1,15 +1,13 @@
 #shell{height:100dvh;background:var(--bg);color:var(--fg);outline:none}.ico{display:inline-flex;align-items:center;flex:none}#shell .wire{position:absolute;overflow:visible;pointer-events:none;top:0;left:0;width:1px;height:1px}
-#plane{width:1px;height:1px}.node .tile{flex:none}
 select{color:var(--fg);background:var(--box);border:none;max-width:100%;padding:5px;font:inherit}
 .shade{position:fixed;inset:0;background:#08081588;backdrop-filter:blur(3px);z-index:20;display:grid;place-items:center}
 .dialog{background:var(--box);color:var(--fg);border:1px solid var(--line);width:min(550px,94vw);padding:18px;border-radius:15px;box-shadow:0 20px 100px #0007;max-height:76vh}
 .dialog button.wide{padding:12px}.download{display:inline-block;border-radius:8px;text-decoration:none;padding:9px 14px}
 .sidebar .active .ico svg,button.active .ico svg{color:var(--accent)}
 .tab button:first-child{max-width:180px}.message{overflow-wrap:anywhere}.graph text{font:12px Inter}
-.askwf textarea{font-size:14px}#sourceCode{font-size:12px}.visual .ins .field{margin-bottom:13px}
-.ins .row{flex-wrap:wrap}aside .side .cut{min-width:0}.field{user-select:text}.surface .node{touch-action:none}
-@media(max-width:940px){#shell:not(.show-right) article{display:none}.visual .wfbar .field{width:auto;min-width:72px}.visual .surface{font-size:12px}}
-@media(max-width:710px){#shell:not(.show-left) aside{display:none}.surface #plane{scale:.78}.composer .row{gap:2px}.composer select{max-width:117px}.visual .wfbar{gap:1px}.visual .wfbar button{font-size:11px;padding:6px}.visual .wfbar button:first-child{font-size:0}.dashboard .row{flex-wrap:wrap}.tablist .active{display:none}.flowrow .pick .grow{min-width:0}.flowrow .pick{flex-wrap:nowrap}.flowrow .token{display:none}.composer textarea{font-size:16px}}
+.ins .row{flex-wrap:wrap}aside .side .cut{min-width:0}.field{user-select:text}
+@media(max-width:940px){#shell:not(.show-right) article{display:none}}
+@media(max-width:710px){#shell:not(.show-left) aside{display:none}.composer .row{gap:2px}.composer select{max-width:117px}.dashboard .row{flex-wrap:wrap}.tablist .active{display:none}.flowrow .pick .grow{min-width:0}.flowrow .pick{flex-wrap:nowrap}.flowrow .token{display:none}.composer textarea{font-size:16px}}
 
 @media(min-width:711px){#shell.no-left aside{display:none}}
 @media(min-width:941px){#shell.no-right article{display:none}}

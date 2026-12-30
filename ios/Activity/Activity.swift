@@ -11,14 +11,14 @@ struct PenelopeActivity: WidgetBundle {
 }
 struct MissionWidget: Widget {
   var body: some WidgetConfiguration {
-    ActivityConfiguration(for: RunAttributes.self) { context in
+    ActivityConfiguration(for: MissionAttributes.self) { context in
       let mission = context.state
       HStack(spacing: 14) {
         Image(systemName: mission.icon).font(.title).foregroundStyle(.purple)
         VStack(alignment: .leading, spacing: 5) {
           Text("Pénélope").font(.caption).foregroundStyle(.secondary)
           Text(context.isStale ? "Actualisation requise" : mission.title).font(.headline)
-          Text("Mission \(mission.id + 1) · Étapes exécutées : \(mission.count)").font(.caption)
+          Text("Tours effectués · \(mission.count)").font(.caption)
         }
         Spacer()
         Image(systemName: "chevron.right").accessibilityHidden(true)
@@ -27,7 +27,7 @@ struct MissionWidget: Widget {
       let mission = context.state
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) { Label("Pénélope", systemImage: mission.icon) }
-        DynamicIslandExpandedRegion(.trailing) { Text("#\(mission.id + 1)") }
+        DynamicIslandExpandedRegion(.trailing) { Text("\(mission.count) tours") }
         DynamicIslandExpandedRegion(.bottom) {
           Text(context.isStale ? "Actualisation requise" : mission.title).font(.headline)
         }

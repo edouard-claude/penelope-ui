@@ -26,12 +26,8 @@ special = {
     'tail':'Flux continu du terminal uniquement',
     'eval.run':'Exécution dans le dépôt source uniquement',
     'restore':'Restauration hors ligne avec le daemon arrêté',
-    'wf.plan.go':'Conversation › Plan de travail du fil › Lancer ce plan',
     'onboard.answer':'Configuration › Personnaliser Pénélope › Suivant',
     'onboard.write':'Configuration › Personnaliser Pénélope › Enregistrer',
-    'wf.run':'Workflows › Lancer ou /run',
-    'wf.trace':'Workflows › Suivi de l’exécution',
-    'wf.control':'Workflows › Pause, reprise, décision et arrêt',
     'mem.note':'Commande /note › Journal du jour',
     'mem.remember':'Commande /retiens',
     'mem.forget_session':'Commande /forget avec confirmation',
@@ -57,6 +53,8 @@ special = {
     'session.purge':'Commande /purge',
 }
 def location(m):
+    if m.startswith("wf.") or m == "schedule.add":
+        return "Retiré de la surface V2 pendant la transition du compagnon"
     if m in special:
         return special[m]
     if m in groups:
