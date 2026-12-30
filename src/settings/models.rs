@@ -125,7 +125,7 @@ pub(super) fn Models() -> Element {
                 for (k,label,key) in targets.iter().take_while(|t|t.0=="primary"||t.0.starts_with("routing.")){
                     button{class:"configline",onclick:{let k=k.clone();move |_|open(k.clone())},span{class:"grow","{label}"}small{"{key}"}Icon{name:"chevron-right"}}
                 }
-                small{"Classifieur " if d["routing"]["classifier"]==true{"actif"}else{"inactif"}" · Routage adaptatif " if d["routing"]["adaptive"]==true{"actif"}else{"inactif"}}
+                small{"MLX par défaut · Aucun envoi distant sans accord"}
                 for (k,chain) in d["routing"]["fallback"].as_object().into_iter().flatten(){
                     small{"Repli · {k}" for n in rows(chain){ " → "{string(n)} }}
                 }
