@@ -86,6 +86,9 @@ pub(super) fn Inbox(
                 b{if id.is_empty()&&cfg!(feature="apple-shell"){"Demandes des fils associés"}else if id.is_empty(){"Demandes du Mac"}else{"Approbation"}}
                 if blocked.is_none()&&!busy(){button{class:"purple",onclick:move |_|load(()),if cfg!(feature="apple-shell")&&data.read().as_ref().is_none_or(Result::is_err){"Consulter avec Face ID"}else if data.read().is_none(){"Vérifier sur le Mac"}else{"Actualiser"}}}
             }
+            if id.is_empty() && blocked.is_none(){
+                button{onclick:move |_| actions::select(&mut store().write(),"projet",":veille inbox"),"Veilles et préparations du projet"}
+            }
             if data.read().is_none()&&!preview.is_empty(){span{"{preview}"}}
             if let Some(message)=blocked{small{"{message}"}}
             else if busy(){small{"Vérification…"}}
