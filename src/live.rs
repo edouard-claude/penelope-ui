@@ -12,10 +12,6 @@ impl State {
             self.save_metadata()
         }
     }
-    pub fn fallback(&mut self, model: Option<String>) {
-        self.workspace.fallback(model);
-        self.modal = None;
-    }
 }
 #[cfg(feature = "desktop")]
 async fn exchange(input: Value) -> Option<Value> {

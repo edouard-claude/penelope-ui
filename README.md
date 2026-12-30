@@ -26,7 +26,7 @@ Les associations v1 conservent la vérification biométrique locale. Pour migrer
 
 L’anneau près du sélecteur de modèle indique la part de la fenêtre utilisée au dernier appel. Il passe à l’orange à 75 % puis au rouge à 90 %. Le signe ≈ indique une capacité estimée. Un anneau pointillé indique qu’aucune mesure n’est disponible. Pour les anciens fils, ouvre le détail du contexte sur le Mac.
 
-Sur Mac et iPhone, touche l’anneau puis choisis **Résumer le contexte** pour confirmer la compaction de la session du Mac. Les anciens échanges restent visibles et le prochain appel fournit la nouvelle mesure. Cette action nécessite un Mac disponible et les droits de contrôle. En mode secours, la jauge utilise les tokens du dernier appel et la capacité du modèle dans le catalogue OpenRouter.
+Sur Mac et iPhone, touche l’anneau puis choisis **Résumer le contexte** pour confirmer la compaction de la session du Mac. Les anciens échanges restent visibles et le prochain appel fournit la nouvelle mesure. Cette action nécessite un Mac disponible et les droits de contrôle. Le sélecteur affiche le profil du fil, les attentes et les demandes d’export à valider sur le Mac.
 
 ## Créer un widget dans Atelier
 
@@ -50,7 +50,8 @@ Tape `/` pour retrouver une commande. Depuis l’atelier, consulte les réglages
 
 **Qui répond quand tu changes de réseau ?** Le [moteur du Mac](https://github.com/edouard-claude/penelope) reste prioritaire, même en 5G. Pour la voix et les approbations, [Pénélope Relay](https://github.com/edouard-claude/penelope-relay) aide l’iPhone à joindre le Mac par WebRTC.
 
-Le chat suit un autre chemin. La [passerelle HTTPS](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) donne accès aux fils partagés. [Pénélope Sync](https://github.com/edouard-claude/penelope/tree/main/crates/penelope-sync), intégré au dépôt du moteur, synchronise ces fils via le journal JetStream du VPS. Si le Mac disparaît, le [secours facultatif](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md#comportement-à-la-coupure) peut répondre via OpenRouter. **L’historique du fil et les notes partagées peuvent alors être transmis au fournisseur choisi.** Le secours ne pilote pas les outils du Mac.
+Le chat suit un autre chemin. La [passerelle HTTPS](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) donne accès aux fils partagés. [Pénélope Sync](https://github.com/edouard-claude/penelope/tree/main/crates/penelope-sync), intégré au dépôt du moteur, synchronise ces fils via le journal JetStream du VPS. Sans Mac joignable, aucun secours automatique ne transmet le fil à OpenRouter. Le client Web autonome ne peut pas appeler le RPC local. Sur Mac et iPhone appairé, le sélecteur demande l’état du fil au Mac. La lecture distante du catalogue nécessite un clic explicite.
+
 
 ## Lancer l’interface
 

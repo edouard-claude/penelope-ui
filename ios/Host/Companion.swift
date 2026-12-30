@@ -190,17 +190,6 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
       return
     }
     guard let map = message.body as? [String: Any] else { return }
-    if let request = map["catalog"] as? [String: Any],
-       let id = request["id"] as? String, let op = request["op"] as? String,
-       let data = request["data"] as? String {
-      Task { [weak self] in
-        let value = try? await ModelCatalog.perform(op, data: data)
-        self?.web.callAsyncJavaScript("window.penelopeCatalog?.(id,value)",
-          arguments: ["id": id, "value": (value as Any?) ?? NSNull()],
-          in: nil, in: .page, completionHandler: nil)
-      }
-      return
-    }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
       let access = prepareAccess(
         route: route, name: packet["method"] as? String ?? "", controlling: controlling,

@@ -54,7 +54,7 @@ pub(super) fn Models() -> Element {
                     for (id,label,hint,enabled) in modes(d){
                         button{class:"configline",disabled:!enabled,onclick:move |_|{selected.set(id.into());confirm.set(false);},span{class:"grow",strong{"{label}"}small{"{hint}"}} if id==candidate{Icon{name:"check"}}}
                     }
-                    if !can_balance{p{class:"sub","Le mode hybride nécessite OpenRouter activé dans Configuration, un modèle distant et trois seuils positifs dans Routage."}}
+                    if !can_balance{p{class:"sub","Le mode hybride nécessite OpenRouter activé dans Configuration, un modèle distant et un plafond positif dans Routage."}}
                 }else{
                     input{class:"field",aria_label:"Filtrer les modèles",placeholder:"Rechercher un modèle ou un alias",value:"{filter}",oninput:move |e|filter.set(e.value())}
                     div{class:"scroll modelChoices",

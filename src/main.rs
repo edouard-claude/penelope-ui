@@ -184,8 +184,8 @@ fn Btn(
 }
 #[component]
 fn App() -> Element {
-    catalog::use_catalog();
     let mut s = use_context_provider(|| Signal::new(conversations::initial()));
+    catalog::use_catalog();
     #[cfg(feature = "apple-shell")]
     mobile::use_apple(s);
     use_context_provider(|| Signal::new(None::<(usize, String)>));
