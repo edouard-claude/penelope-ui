@@ -1,6 +1,9 @@
 import AVFoundation
 import Network
 import SwiftUI
+#if os(macOS)
+  import CoreAudio
+#endif
 
 #if os(iOS)
   import MediaPlayer
@@ -53,15 +56,14 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       muted = true
       captureID = UUID()
       listening = false
-      observers.forEach { NotificationCenter.default.removeObserver($0) }
-      observers.removeAll()
+      clearCaptureObserver()
       engine?.inputNode.removeTap(onBus: 0)
       engine?.stop()
       engine = nil
       send(77, Data([0]))
       status = "Micro coupé"
       #if os(iOS)
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle] = "Pénélope V2 · Micro coupé"
       #endif
     }
   }
@@ -141,7 +143,12 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       if self?.waitingForAudio == token { self?.stop("Mac indisponible · micro coupé") }
     }
   }
-  private var observers = [NSObjectProtocol]()
+  private let sessionObservers = SessionObservers()
+  private var captureObserver: NSObjectProtocol?
+  private func clearCaptureObserver() {
+    if let captureObserver { NotificationCenter.default.removeObserver(captureObserver) }
+    captureObserver = nil
+  }
   #if os(macOS)
     var bridge: MacBridge?
     var registration: Task<Void, Never>?
@@ -218,7 +225,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       stream.start {}
     #endif
     DispatchQueue.main.asyncAfter(deadline: .now() + 18) { [weak self] in
-      guard let self, self.generation == id, !phone, !self.listening else { return }
+      guard let self, self.generation == id, !phone, !self.listening, !self.muted else { return }
       self.stop("Connexion expirée")
     }
   }
@@ -312,21 +319,9 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     #endif
   }
   private func capture(_ id: UUID) throws {
-    #if os(iOS)
-      let session = AVAudioSession.sharedInstance()
-      try session.setCategory(
-        .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-      try session.setActive(true)
-      observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
-        guard self?.generation == id, let value = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-          let reason = AVAudioSession.RouteChangeReason(rawValue: value),
-          [.oldDeviceUnavailable, .newDeviceAvailable, .noSuitableRouteForCategory].contains(reason)
-        else { return }
-        self?.stop("Sortie audio modifiée · relance la conversation")
-      })
-      observe(AVAudioSession.interruptionNotification)
-      observe(AVAudioSession.mediaServicesWereResetNotification)
-    #endif
+    try sessionObservers.begin { [weak self] in
+      if self?.generation == id { self?.stop("Sortie modifiée ou audio interrompu · relance la conversation") }
+    }
     let capture = UUID()
     captureID = capture
     let graph = AVAudioEngine()
@@ -359,7 +354,7 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       }
       guard state != .error, let samples = output.int16ChannelData else {
         DispatchQueue.main.async { [weak self] in
-          if self?.generation == id { self?.stop("Conversion micro impossible") }
+          if self?.captureID == capture { self?.stop("Conversion micro impossible") }
         }
         return
       }
@@ -397,21 +392,18 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
       queue.async { convert(copy) }
     }
     try graph.start()
-    observe(.AVAudioEngineConfigurationChange, object: graph)
+    captureObserver = NotificationCenter.default.addObserver(
+      forName: .AVAudioEngineConfigurationChange, object: graph, queue: .main
+    ) { [weak self] _ in
+      if self?.captureID == capture { self?.stop("Capture interrompue") }
+    }
     #if os(iOS)
       if commands.isEmpty { lockControls() }
+      MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle] = "Pénélope V2 · Micro actif"
     #endif
     send(77, Data([1]))
     listening = true
     status = "À l’écoute"
-  }
-  private func observe(_ name: Notification.Name, object: AnyObject? = nil) {
-    let id = generation
-    observers.append(
-      NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) {
-        [weak self] _ in
-        if self?.generation == id { self?.stop("Audio interrompu · relance la conversation") }
-      })
   }
   func stop(_ reason: String = "Micro coupé") {
     generation = UUID()
@@ -437,8 +429,8 @@ final class Duplex: NSObject, ObservableObject, AVAudioPlayerDelegate {
     qr = ""
     verification = ""
     waitingForAudio = nil
-    observers.forEach { NotificationCenter.default.removeObserver($0) }
-    observers.removeAll()
+    clearCaptureObserver()
+    sessionObservers.end()
     engine?.inputNode.removeTap(onBus: 0)
     engine?.stop()
     engine = nil
@@ -486,4 +478,56 @@ struct VoiceControls: View {
       Button("Interrompre la réponse") { voice.interrupt() }.buttonStyle(.bordered)
     }
   }
+}
+
+// La restitution survit au mute. Le changement de sortie doit encore couper le son.
+final class SessionObservers {
+  private var tokens: [NSObjectProtocol] = []
+  #if os(macOS)
+    private var address = AudioObjectPropertyAddress(
+      mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    private var listener: AudioObjectPropertyListenerBlock?
+  #endif
+  func begin(_ interrupt: @escaping () -> Void) throws {
+    guard tokens.isEmpty else { return }
+    let center = NotificationCenter.default
+    #if os(iOS)
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(
+        .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+      try session.setActive(true)
+      tokens.append(center.addObserver(forName: AVAudioSession.routeChangeNotification,
+        object: session, queue: .main) { note in
+        guard let value = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          let reason = AVAudioSession.RouteChangeReason(rawValue: value),
+          [.oldDeviceUnavailable, .newDeviceAvailable, .noSuitableRouteForCategory,
+            .routeConfigurationChange, .override].contains(reason) else { return }
+        interrupt()
+      })
+      let notices = [AVAudioSession.interruptionNotification,
+        AVAudioSession.mediaServicesWereResetNotification, AVAudioSession.mediaServicesWereLostNotification]
+    #else
+      let callback: AudioObjectPropertyListenerBlock = { _, _ in interrupt() }
+      guard AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject),
+        &address, .main, callback) == noErr else { throw URLError(.resourceUnavailable) }
+      listener = callback
+      let notices = [AVCaptureDevice.wasDisconnectedNotification]
+    #endif
+    for name in notices {
+      tokens.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in interrupt() })
+    }
+  }
+  func end() {
+    tokens.forEach { NotificationCenter.default.removeObserver($0) }
+    tokens.removeAll()
+    #if os(macOS)
+      if let listener {
+        AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject),
+          &address, .main, listener)
+        self.listener = nil
+      }
+    #endif
+  }
+  deinit { end() }
 }

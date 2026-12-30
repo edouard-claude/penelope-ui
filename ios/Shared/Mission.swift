@@ -32,7 +32,7 @@ struct Mission: Codable, Hashable {
     default: return "stop.circle"
     }
   }
-  var url: URL? { URL(string: "penelope://mission/\(id)") }
+  var url: URL? { URL(string: "penelope-v2://mission/\(id)") }
 }
 
 struct MissionAttributes: ActivityAttributes {

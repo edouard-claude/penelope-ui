@@ -321,8 +321,14 @@ pub(super) async fn call(params: Value) -> Result<Value, &'static str> {
     return settings::rpc::call("ui.command", params).await;
     #[cfg(not(any(feature = "apple-shell", all(feature = "desktop", unix))))]
     {
-        let _ = params;
-        Err("Moteur indisponible sur le Web")
+        let result =
+            live::exchange(serde_json::json!({"admin":{"method":"ui.command","params":params}}))
+                .await
+                .ok_or("Moteur local indisponible")?;
+        result
+            .get("result")
+            .cloned()
+            .ok_or("Action indisponible sur le Web local")
     }
 }
 

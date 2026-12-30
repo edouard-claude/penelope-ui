@@ -80,14 +80,9 @@ fn empty_threads_and_local_removal() {
 
 #[cfg(feature = "desktop")]
 fn metadata_path() -> Option<std::path::PathBuf> {
-    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
     Some(
-        home.join(if cfg!(target_os = "macos") {
-            "Library/Application Support"
-        } else {
-            ".local/share"
-        })
-        .join("PenelopeUI/threads.json"),
+        std::path::PathBuf::from(std::env::var_os("PENELOPE_V2_HOME")?)
+            .join("companion/threads.json"),
     )
 }
 pub(super) fn initial() -> State {

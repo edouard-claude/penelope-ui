@@ -16,4 +16,4 @@ xcodegen generate --spec ios/project.yml
 xcodebuild -quiet -project ios/Penelope.xcodeproj -scheme Penelope -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$PWD/target/ios" CODE_SIGNING_ALLOWED=NO build
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" target/ios/Build/Products/Debug-iphonesimulator/Penelope.app
-xcrun simctl launch "$sim" app.penelope.companion
+xcrun simctl launch "$sim" app.penelope.v2.companion

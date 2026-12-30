@@ -25,9 +25,15 @@ mod widgets;
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 fn main() {
     #[cfg(all(feature = "desktop", target_os = "macos"))]
+    if !local_profile() {
+        eprintln!("Pénélope V2 requiert son profil dédié.");
+        return;
+    }
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
     if let Some(marker) = std::env::var_os("HOME")
         .map(|h| {
-            std::path::PathBuf::from(h).join("Library/Application Support/PenelopeUI/resume-voice")
+            std::path::PathBuf::from(h)
+                .join("Library/Application Support/PenelopeV2UI/resume-voice")
         })
         .filter(|p| p.is_file())
     {
@@ -38,7 +44,7 @@ fn main() {
         .with_cfg(
             dioxus::desktop::Config::new().with_window(
                 dioxus::desktop::WindowBuilder::new()
-                    .with_title("Pénélope")
+                    .with_title("Pénélope V2")
                     .with_inner_size(dioxus::desktop::LogicalSize::new(1390., 890.)),
             ),
         )
@@ -614,4 +620,15 @@ fn apple_snapshot_keeps_the_flat_format() {
     let restored: State = serde_json::from_value(v).unwrap();
     assert_eq!(restored.threads[0].draft, "Message non envoyé");
     assert!(!restored.link.routing);
+}
+
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+fn local_profile() -> bool {
+    let Some(root) = std::env::var_os("PENELOPE_V2_HOME").map(std::path::PathBuf::from) else {
+        return false;
+    };
+    root.is_absolute()
+        && !root.is_symlink()
+        && std::env::var_os("PENELOPE_HOME").as_deref() == Some(root.as_os_str())
+        && std::fs::read(root.join(".penelope-v2")).is_ok_and(|v| v == b"2\n")
 }

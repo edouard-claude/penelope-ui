@@ -17,11 +17,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     center.setNotificationCategories([
       UNNotificationCategory(identifier: "MISSION", actions: [review], intentIdentifiers: [])
     ])
-    #if !targetEnvironment(simulator)
-      if UserDefaults.standard.bool(forKey: "alerts") {
-        application.registerForRemoteNotifications()
-      }
-    #endif
     return true
   }
   func application(
@@ -298,7 +293,7 @@ struct PenelopeApp: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   var body: some Scene {
     WindowGroup { MobileRoot(host: Companion.shared) }
-      .backgroundTask(.appRefresh("app.penelope.companion.refresh")) {
+      .backgroundTask(.appRefresh("app.penelope.v2.companion.refresh")) {
         await Companion.shared.refreshChat()
         await Companion.shared.reconcile()
       }

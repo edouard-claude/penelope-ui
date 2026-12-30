@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 core=${PENELOPE_SOURCE:-"$PWD/../penelope"}
 (cd "$core" && cargo build --release --locked -p penelope-cli -p penelope-sync -p penelope-companion --features penelope-companion/host)
-helper="$PWD/target/Penelope.app/Contents/Helpers/Voix.app"
+helper="$PWD/target/PenelopeV2.app/Contents/Helpers/Voix.app"
 bin="$helper/Contents/MacOS"
 mkdir -p "$bin" "$helper/Contents/Resources"
 relay="$helper/Contents/Resources/RelayHost.txt"
@@ -33,9 +33,9 @@ cat >"$helper/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>LSUIElement</key><true/>
-<key>CFBundleName</key><string>Pénélope Accès iPhone</string>
+<key>CFBundleName</key><string>Pénélope V2 Accès iPhone</string>
 <key>CFBundleExecutable</key><string>Voix</string>
-<key>CFBundleIdentifier</key><string>local.penelope.atelier.voix</string>
+<key>CFBundleIdentifier</key><string>local.penelope.atelier.v2.voix</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Ruban.icns</string>
 <key>CFBundleVersion</key><string>1</string>

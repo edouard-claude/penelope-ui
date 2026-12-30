@@ -1,5 +1,5 @@
 {
-  "Simulator Target Bundle": "app.penelope.companion",
+  "Simulator Target Bundle": "app.penelope.v2.companion",
   "aps": {
     "alert": { "title": "Pénélope · Démo", "body": "Validation requise" },
     "category": "MISSION",

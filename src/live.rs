@@ -15,33 +15,10 @@ impl State {
 }
 #[cfg(feature = "desktop")]
 async fn exchange(input: Value) -> Option<Value> {
-    tokio::task::spawn_blocking(move || {
-        use std::{
-            io::Write,
-            process::{Command, Stdio},
-        };
-        let path = std::path::PathBuf::from(std::env::var_os("HOME")?)
-            .join("Library/Application Support/PenelopeSync/mac.sh");
-        let mut child = Command::new(path)
-            .arg("surface")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .ok()?;
-        child
-            .stdin
-            .take()?
-            .write_all(input.to_string().as_bytes())
-            .ok()?;
-        let out = child.wait_with_output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        serde_json::from_slice(&out.stdout).ok()
-    })
-    .await
-    .ok()
-    .flatten()
+    tokio::task::spawn_blocking(move || penelope_companion::settings::rpc::surface_v2(&input))
+        .await
+        .ok()
+        .flatten()
 }
 #[cfg(feature = "apple-shell")]
 async fn exchange(input: Value) -> Option<Value> {
@@ -60,8 +37,19 @@ async fn exchange(input: Value) -> Option<Value> {
     bridge.recv().await.ok()
 }
 #[cfg(not(any(feature = "desktop", feature = "apple-shell")))]
-async fn exchange(_: Value) -> Option<Value> {
-    None
+pub(super) async fn exchange(input: Value) -> Option<Value> {
+    let mut pipe = document::eval(
+        r#"
+      const body = await dioxus.recv();
+      try {
+        const r = await fetch('/surface', {method:'POST', headers:{'X-Penelope':'v2'},
+          body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+        dioxus.send(r.ok ? await r.json() : null);
+      } catch {dioxus.send(null)}
+    "#,
+    );
+    pipe.send(input).ok()?;
+    pipe.recv().await.ok()
 }
 
 pub fn use_live(mut s: Store) {

@@ -26,7 +26,7 @@ struct Pair: Codable {
   static let account =
     [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "app.penelope.remote.v1", kSecAttrAccount as String: "pair",
+      kSecAttrService as String: "app.penelope.remote.local-v2", kSecAttrAccount as String: "pair",
     ] as [String: Any]
   static func read() -> Pair? {
     #if DEBUG && targetEnvironment(simulator)
@@ -78,11 +78,11 @@ struct Pair: Codable {
   }
   var code: String {
     guard let macPublic, macIdentity != nil, phone == nil else { return "" }
-    return ["penelope-v2", host, secret.base64EncodedString(), macPublic.base64EncodedString()].joined(separator: "|")
+    return ["penelope-local-v2", host, secret.base64EncodedString(), macPublic.base64EncodedString()].joined(separator: "|")
   }
   static func scan(_ code: String) throws -> Pair {
     let parts = code.split(separator: "|", omittingEmptySubsequences: false)
-    guard parts.count == 4, parts[0] == "penelope-v2", valid(String(parts[1])),
+    guard parts.count == 4, parts[0] == "penelope-local-v2", valid(String(parts[1])),
       let key = Data(base64Encoded: String(parts[2])), key.count == 32,
       let mac = Data(base64Encoded: String(parts[3])), mac.count == 32
     else { throw URLError(.badURL) }
@@ -205,7 +205,7 @@ extension Pair {
   }
   static func updateDevice(_ token: String) async throws {
     guard !domain.isEmpty else { throw URLError(.badURL) }
-    let file = URL.applicationSupportDirectory.appending(path:"PenelopeSync/relay/mobile")
+    let file = URL.applicationSupportDirectory.appending(path:"PenelopeV2Sync/relay/mobile")
     let auth = try String(contentsOf:file,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
     var req=URLRequest(url:URL(string:"https://" + Self.domain + ":8443/v1/device")!)
     req.httpMethod="POST"

@@ -29,7 +29,7 @@ final class RemoteLink {
   private var connected: Bool { driver.connected() }
   #if os(macOS)
   var allowControl: ()->Bool = {false}
-  private var leaseFile: URL {URL.applicationSupportDirectory.appending(path:"PenelopeSync/control.ready")}
+  private var leaseFile: URL {URL.applicationSupportDirectory.appending(path:"PenelopeV2Sync/control.ready")}
   func expireLease(){
     #if !RELAY_TEST
     if mac {try? FileManager.default.removeItem(at:leaseFile)}
@@ -117,7 +117,7 @@ final class RemoteLink {
     #if os(macOS) && !RELAY_TEST
       // La rotation du jeton du relais ne doit pas modifier l’identité de l’iPhone.
       if mac && pair.host == Pair.domain {
-        let file = URL.applicationSupportDirectory.appending(path: "PenelopeSync/relay/admin")
+        let file = URL.applicationSupportDirectory.appending(path: "PenelopeV2Sync/relay/admin")
         if let raw = try? String(contentsOf: file, encoding: .utf8) {
           let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
           guard token.count == 64, token.allSatisfy({ $0.isHexDigit }) else {

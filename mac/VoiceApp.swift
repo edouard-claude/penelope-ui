@@ -22,12 +22,12 @@ private final class AccessDelegate: NSObject, NSApplicationDelegate, NSPopoverDe
       let logo = NSImage(contentsOf: url)
     {
       logo.size = NSSize(width: 19, height: 19)
-      logo.accessibilityDescription = "Pénélope · Accès iPhone"
+      logo.accessibilityDescription = "Pénélope V2 · Accès iPhone"
       item.button?.image = logo
     } else {
       item.button?.title = "P"
     }
-    item.button?.toolTip = "Pénélope · Accès iPhone"
+    item.button?.toolTip = "Pénélope V2 · Accès iPhone"
     item.button?.target = self
     item.button?.action = #selector(toggleMenu)
     panel.behavior = .transient
@@ -97,7 +97,7 @@ private struct AccessMenu: View {
   @State private var token = ""
   @State private var confirm = false
   static var resumeFile: URL {
-    URL.applicationSupportDirectory.appending(path: "PenelopeUI/resume-voice")
+    URL.applicationSupportDirectory.appending(path: "PenelopeV2UI/resume-voice")
   }
   private func resume(_ enabled: Bool) {
     if enabled {
@@ -223,7 +223,7 @@ private struct AccessMenu: View {
             } else {
               Button("Accès distant") {
                 let file = URL.applicationSupportDirectory.appending(
-                  path: "PenelopeSync/relay/admin")
+                  path: "PenelopeV2Sync/relay/admin")
                 if let key = try? String(contentsOf: file, encoding: .utf8),
                   let pair = try? Pair.create(
                     Pair.domain, key.trimmingCharacters(in: .whitespacesAndNewlines))

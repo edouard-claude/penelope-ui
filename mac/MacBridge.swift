@@ -81,6 +81,11 @@ final class MacBridge {
     proc.arguments = ["--home", home, "voice", "--stdio", "--duplex"]
     var environment = ProcessInfo.processInfo.environment
     if environment["PENELOPE_HOME"] == home { environment.removeValue(forKey: "PENELOPE_HOME") }
+    environment["PENELOPE_SECRETS"] = "file"
+    if home.hasSuffix("/.penelope-v2-local") {
+      environment["PENELOPE_MASTER_KEY_FILE"] = URL(fileURLWithPath: home)
+        .deletingLastPathComponent().appending(path: ".local/penelope-v2/master").path
+    }
     proc.environment = environment
     proc.standardInput = mic
     proc.standardOutput = events

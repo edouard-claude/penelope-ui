@@ -18,7 +18,7 @@ final class LiveTests: XCTestCase {
     XCTAssertTrue(count.waitForExistence(timeout: 5), app.debugDescription)
     XCTAssertTrue(count.label.hasSuffix("0"), count.label)
     app.buttons["Fermer"].tap()
-    app.open(URL(string: "penelope://run/999")!)
+    app.open(URL(string: "penelope-v2://run/999")!)
     XCTAssertTrue(app.buttons["Nouvelle mission"].firstMatch.waitForExistence(timeout: 8))
     XCTAssertFalse(app.buttons["Valider"].exists)
   }

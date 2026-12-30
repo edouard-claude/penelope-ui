@@ -55,7 +55,7 @@ struct ChatWidget: Widget {
         }
         Spacer()
         Image(systemName: "chevron.right").foregroundStyle(.secondary)
-      }.padding().widgetURL(URL(string: "penelope://chat/\(context.attributes.thread)"))
+      }.padding().widgetURL(URL(string: "penelope-v2://chat/\(context.attributes.thread)"))
     } dynamicIsland: { context in
       let icon = context.isStale ? "clock" : context.state.icon
       let label = context.isStale ? "Ouvrir pour actualiser" : context.state.label
@@ -68,7 +68,7 @@ struct ChatWidget: Widget {
         if !context.isStale && context.state == .thinking { ProgressView().controlSize(.mini) }
       } minimal: {
         Image(systemName: icon).accessibilityLabel(label)
-      }.widgetURL(URL(string: "penelope://chat/\(context.attributes.thread)"))
+      }.widgetURL(URL(string: "penelope-v2://chat/\(context.attributes.thread)"))
     }
   }
 }

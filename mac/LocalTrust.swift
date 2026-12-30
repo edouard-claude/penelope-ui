@@ -5,7 +5,7 @@ import Foundation
 struct LocalTrust {
   let folder: URL
   static let shared = LocalTrust(
-    folder: URL.applicationSupportDirectory.appending(path: "PenelopeSync"))
+    folder: URL.applicationSupportDirectory.appending(path: "PenelopeV2Sync"))
   var marker: URL { folder.appending(path: "revoke.pending") }
   var pin: URL { folder.appending(path: "phone.pub") }
   var pending: Bool { FileManager.default.fileExists(atPath: marker.path) }

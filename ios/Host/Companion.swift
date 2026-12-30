@@ -71,7 +71,7 @@ extension HostRoute {
 @MainActor
 final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
   static let shared = Companion()
-  static let refreshID = "app.penelope.companion.refresh"
+  static let refreshID = "app.penelope.v2.companion.refresh"
   @Published var tab = "chat"
   @Published var preferences = false
   @Published var showVoice = false
@@ -116,7 +116,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   private let store = URL.applicationSupportDirectory.appendingPathComponent(
     ProcessInfo.processInfo.arguments.contains("-DemoTest") ? "test-v1.json" : "demo-v1.json"
   )
-  private let log = Logger(subsystem: "app.penelope.companion", category: "host")
+  private let log = Logger(subsystem: "app.penelope.v2.companion", category: "host")
   private(set) lazy var web: WKWebView = {
     let config = WKWebViewConfiguration()
     config.setURLSchemeHandler(BundleFiles(), forURLScheme: "penui")
@@ -196,6 +196,14 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     }
     guard let map = message.body as? [String: Any] else { return }
     if let packet=map["admin"] as? [String:Any],let id=packet["id"] as? String {
+      if let pair = Pair.read(), pair.localSurface {
+        Task { @MainActor in
+          let response = await pair.localRequest(["admin": packet])
+          web.callAsyncJavaScript("window.penelopeAdmin?.(id,response)",
+            arguments: ["id": id, "response": response], in: nil, in: .page, completionHandler: nil)
+        }
+        return
+      }
       let access = prepareAccess(
         route: route, name: packet["method"] as? String ?? "", controlling: controlling,
         inCall: inCall, document: (packet["params"] as? [String:Any])?["name"] as? String == "mien",
@@ -260,6 +268,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     }
   }
   private func syncRequest(_ action: [String: Any]) async -> Any {
+    if let pair = Pair.read(), pair.localSurface { return await pair.localRequest(action) }
     var body: Any = ["unpaired":true]
     if let pair = Pair.read(), let token = pair.syncToken {
       do {
@@ -314,7 +323,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     if ready { deliver(value) } else { pending = value }
   }
   func open(_ url: URL) {
-    guard url.scheme == "penelope" else { return }
+    guard url.scheme == "penelope-v2" else { return }
     switch url.host {
     case "mission": navigate("mission:\(url.lastPathComponent)")
     case "run", "workflows": navigate("historique")
@@ -341,7 +350,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     }
     if accepted {
       #if !targetEnvironment(simulator)
-        UIApplication.shared.registerForRemoteNotifications()
+        push = "Alertes locales V2"
       #else
         push = "Simulateur · alertes locales"
       #endif
