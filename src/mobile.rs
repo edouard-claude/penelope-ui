@@ -12,7 +12,6 @@ pub(super) fn PhoneBar() -> Element {
         Missions => "Missions",
         Atelier => "Atelier",
         Widgets => "Widgets",
-        _ => "Historique V1",
     };
     rsx! {
         div{class:"phonebar",
@@ -116,7 +115,6 @@ pub(super) fn use_apple(mut state: Store) {
             Missions => "missions",
             Memory => "memory",
             Rules => "rules",
-            _ => "missions",
         };
         let missions = a.tracking.activities();
         let Ok(snapshot) = serde_json::to_string(&*a) else {

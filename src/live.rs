@@ -131,6 +131,7 @@ pub fn Activity() -> Element {
 #[component]
 fn Job(row: Value) -> Element {
     let mut s = store();
+    let mut pending = use_signal(|| None::<(String, bool)>);
     let state = row["state"].as_str().unwrap_or_default();
     let active = row["active"] == true;
     let label = match state {
@@ -157,13 +158,15 @@ fn Job(row: Value) -> Element {
             div{class:"row",
                 if let Some(tool)=tools::TOOLS.iter().find(|t|t.method==if active {"schedule.pause"} else {"schedule.resume"}) {
                     button{class:"outline",disabled:!actions::controls(&s.read()),onclick:move |_| {
+                        if pending()!=Some((id.clone(),active)){pending.set(Some((id.clone(),active)));return}
+                        pending.set(None);
                         let id=id.clone();
                         spawn(async move {
-                            let Some(packet)=tool.request("",&id,"","",true) else{return};
+                            let Some(packet)=tool.request("",&id,"",true) else{return};
                             let result=actions::call(packet).await;
                             s.write().error=match result {Ok(_)=>"Planification modifiée sur le Mac.",Err(e)=>e}.into();
                         });
-                    },"{title}"}
+                    },if pending()==Some((row["id"].as_str().unwrap_or_default().into(),active)){"Confirmer · "}"{title}"}
             }}
         }
     }

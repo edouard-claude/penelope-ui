@@ -152,12 +152,6 @@ impl State {
         let len = self.threads.len();
         self.tabs.retain(|i| *i < len);
         self.logo %= 3;
-        if !matches!(
-            self.page,
-            Atelier | Chat | Missions | Memory | Rules | Widgets
-        ) {
-            self.page = Missions
-        }
         self.link
             .queue
             .retain(|v| matches!(v["op"].as_str(), Some("ask" | "note")));
@@ -241,6 +235,15 @@ pub fn Board() -> Element {
             }
         } else if tracking.empty.contains(key){p{"Aucune mission dans ce fil."}}
         else {p{role:"status","État indisponible · connexion au Mac requise"}}
+        if !a.history.is_empty() || !a.titles.is_empty(){
+            details{
+                summary{"Historique V1 · lecture seule"}
+                for item in &a.history{
+                    p{{item.flow.as_ref().map_or(item.name.as_str(),|f|&f.name)}" · {item.state}"}
+                }
+                for title in &a.titles{p{"{title.name}"}}
+            }
+        }
         button{class:"outline",onclick:move |_|s.write().thread(i),"Ouvrir la conversation"}
         button{class:"primary",onclick:move |_|{let mut a=s.write();a.thread(i);if a.threads[i].draft.is_empty(){a.threads[i].draft="/mission ".into();}},"Nouvelle mission"}
     }

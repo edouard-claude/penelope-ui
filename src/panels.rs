@@ -97,7 +97,10 @@ pub fn ChatView() -> Element {
                     "Pénélope" small { " · {p.via}" }
                 }
                 div { class: "message",
-                    if p.active{
+                    if p.flow.is_some(){
+                        small{"Historique V1 · lecture seule"}
+                        pre{"{p.answer}"}
+                    }else if p.active{
                         ActivityLabel{phase:a.link.presence["activity"].as_str().unwrap_or_default().to_string()}
                     }else if let Some((prefix,id))=p.approval.as_deref().map(|id|("",id)).or_else(||crate::approvals::hint(&p.answer,&p.via)){
                         if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
@@ -113,7 +116,7 @@ pub fn ChatView() -> Element {
                         widgets::Preview { widget: w.clone() }
                         button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.nav(Widgets);x.widget_focus=w.key()}},"Ouvrir dans Widgets"}
                     }
-                    if p.flow.is_some() { small {"Historique V1 · lecture seule"} }
+
                     if let Some(stats)=&p.metrics {
                         crate::metrics::Footer{key:"{p.key}", stats:stats.clone()}
                     }

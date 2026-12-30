@@ -218,7 +218,6 @@ fn App() -> Element {
         Rules => 6,
         Widgets => 7,
         Atelier => 8,
-        _ => 2,
     };
     let mode = if p == Chat { "" } else { "dashboard" };
     let native = if cfg!(feature = "apple-shell") {

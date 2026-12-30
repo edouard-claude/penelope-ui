@@ -105,12 +105,7 @@ pub fn intercept(a: &mut State, line: &str) -> bool {
 #[component]
 pub fn Choices(query: String) -> Element {
     let mut s = store();
-    let all = use_hook(|| {
-        entries()
-            .into_iter()
-            .filter(|e| !retired(&e[0]))
-            .collect::<Vec<_>>()
-    });
+    let all = use_hook(|| entries().into_iter().collect::<Vec<_>>());
     let needle = query.trim_start_matches('/').trim();
     let mut hits = all
         .iter()
@@ -334,7 +329,7 @@ mod tests {
     fn slash_commands_never_enter_chat() {
         let mut state = State::new();
         let all = entries();
-        assert_eq!(all.len(), 53);
+        assert_eq!(all.len(), 49);
         for item in all {
             let name = &item[0];
             let sample = item[3].split_once(' ').map_or("", |(_, arg)| arg);
@@ -392,12 +387,7 @@ mod tests {
 pub fn Suggestions() -> Element {
     let mut s = store();
     let a = s.read();
-    let all = use_hook(|| {
-        entries()
-            .into_iter()
-            .filter(|e| !retired(&e[0]))
-            .collect::<Vec<_>>()
-    });
+    let all = use_hook(|| entries().into_iter().collect::<Vec<_>>());
     let Some(key) = prefix(&a.threads[a.ti].draft) else {
         return rsx! {};
     };

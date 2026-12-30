@@ -4,9 +4,7 @@ pub use penelope_companion::tools::TOOLS;
 use penelope_companion::tools::{Tool, desktop_only, follow_up_packet};
 use serde_json::Value;
 pub fn visible(t: &Tool) -> bool {
-    !t.method.starts_with("wf.")
-        && t.method != "schedule.add"
-        && (!cfg!(feature = "apple-shell") || !desktop_only(t.method))
+    !cfg!(feature = "apple-shell") || !desktop_only(t.method)
 }
 #[component]
 pub fn Results(value: Value) -> Element {
@@ -88,7 +86,7 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
     let revision = result
         .read()
         .as_ref()
-        .map(|val| format!("{}-{}", val["question"]["n"], val["fingerprint"]))
+        .map(|val| val["question"]["n"].to_string())
         .unwrap_or_default();
     rsx! {
         div{class:"toolForm",
@@ -110,7 +108,7 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
                 if confirm(){p{class:"warn","Confirmer « {tool.name} » sur le Mac ?"}}
                 if tool.method=="onboard.next" && result.read().is_some(){small{"Parcours de personnalisation"}}else{
                 button{class:"primary",disabled:busy()||tool.needs_input(&input()),onclick:move |_|{
-                    let Some(packet)=tool.request(&session,&input(),&time(),"",confirm()) else{confirm.set(true);return};
+                    let Some(packet)=tool.request(&session,&input(),&time(),confirm()) else{confirm.set(true);return};
                     confirm.set(false);busy.set(true);result.set(None);error.set(String::new());
 
                     spawn(async move{
@@ -142,7 +140,6 @@ fn FollowUp(
     let mut confirm = use_signal(|| false);
     let s = store();
     let a = s.read();
-    let session = &a.threads[a.ti].session;
     let q = &value["question"];
     let question = q.is_object();
 
@@ -152,7 +149,7 @@ fn FollowUp(
         "Enregistrer les préférences"
     };
 
-    let packet = follow_up_packet(&value, session, &answer(), confirm());
+    let packet = follow_up_packet(&value, &answer(), confirm());
     rsx! {
         if question{
             small{"Question {q[\"position\"]} / {q[\"total\"]}"}

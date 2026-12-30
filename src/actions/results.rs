@@ -35,7 +35,7 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
         }
         "status" => rsx! {
             strong{"Mac · Pénélope "{v["version"].as_str().unwrap_or_default()}}
-            for (label,field) in [("Sessions actives","sessions_active"),("Exécutions","runs_active"),("En attente d’approbation","approvals_pending"),("Tours en attente","turns_queued"),("Serveurs MCP prêts","mcp_ready")]{
+            for (label,field) in [("Sessions actives","sessions_active"),("En attente d’approbation","approvals_pending"),("Tours en attente","turns_queued"),("Serveurs MCP prêts","mcp_ready")]{
                 if v[field].is_number(){div{class:"fact",span{"{label}"}strong{{number(&v[field])}}}}
             }
             if v["spent_today_usd"].is_number(){div{class:"fact","Aujourd’hui" strong{{usd(&v["spent_today_usd"])}}}}
