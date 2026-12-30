@@ -47,7 +47,6 @@
  #shell .askwf textarea{height:calc(6 * 1.45em);margin:10px 0;display:block;line-height:1.45}
  .askwf .row:first-child small{display:none}
  #shell .askwf button{padding:8px 11px;font-size:14px}
- .wf-title{font-size:13px;letter-spacing:0}
  #shell #hint{display:flex;padding:7px 12px;font-size:12px;line-height:1.4;min-height:44px;flex-wrap:wrap;gap:5px}
  #shell #hint button{font-size:14px}
  #shell #hint .grow{min-width:110px;white-space:normal}

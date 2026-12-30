@@ -175,9 +175,7 @@ pub fn use_monitor(mut s: Store) {
                     let stale = !a.tracking.fresh.is_empty() || !a.tracking.empty.is_empty();
                     drop(a);
                     if stale {
-                        let mut a = s.write();
-                        a.tracking.fresh.clear();
-                        a.tracking.empty.clear();
+                        s.write().tracking.leave();
                     }
                     continue;
                 }
@@ -254,6 +252,29 @@ mod tests {
     use serde_json::json;
     fn sample(k: &str) -> Value {
         json!({"thread":k,"session":"s_1","spent_usd":0.5,"mission":{"session_id":"s_1","id":format!("m_{}","a".repeat(64)),"turns":2,"budget_usd":1,"state":"running","note":"","goal":"Lire"}})
+    }
+    #[test]
+    fn reconnect_requires_a_fresh_matching_identity() {
+        let mut t = Tracking::default();
+        let k = "ui-main";
+        t.observe(k, 0, sample(k));
+        let id = t.current(k).unwrap().id.clone();
+        let before = t.revision;
+        t.leave();
+        t.observe(k, before, sample(k));
+        assert!(t.current(k).is_none());
+        assert_eq!(t.known[k].id, id);
+        let mut unrelated = sample(k);
+        unrelated["session"] = json!("s_2");
+        t.observe(k, t.revision, unrelated);
+        assert!(t.current(k).is_none());
+        t.observe(k, t.revision, sample(k));
+        assert_eq!(t.current(k).unwrap().id, id);
+        let mut next = sample(k);
+        next["mission"]["id"] = json!(format!("m_{}", "b".repeat(64)));
+        t.observe(k, t.revision, next);
+        assert_ne!(t.current(k).unwrap().id, id);
+        assert_eq!(t.known.len(), 1);
     }
     #[test]
     fn status_is_scoped_and_late_results_do_not_reopen_controls() {

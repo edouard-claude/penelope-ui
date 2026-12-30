@@ -22,7 +22,7 @@ Sur le Mac, ouvrir Accès iPhone puis Accès distant. Sur le téléphone, touche
 
 À la connexion, le téléphone reçoit les 100 derniers tours des fils partagés et les notes. Les lectures suivantes indiquent le dernier curseur connu. La voix et le suivi actif des missions exigent le Mac. La consultation du fil choisi dans Missions se renouvelle toutes les trois secondes avec les droits de contrôle. Une interruption ne déclenche aucun nouvel envoi.
 
-Les notifications APNs distantes et les activités verrouillées des vrais runs restent à raccorder. Les données locales déjà téléchargées ne sont pas effacées par la révocation à distance. Le journal transmet les propositions du modèle. Les modifications apportées ensuite au brouillon restent locales jusqu’à publication.
+L’activité en direct suit l’identifiant public de la mission. Son actualisation dépend du dernier état obtenu depuis le Mac. Les notifications APNs distantes restent à raccorder. Les données locales déjà téléchargées ne sont pas effacées par la révocation à distance. Le journal transmet les propositions du modèle. Les modifications apportées ensuite au brouillon restent locales jusqu’à publication.
 
 ## Références Apple
 

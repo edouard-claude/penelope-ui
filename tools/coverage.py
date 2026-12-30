@@ -16,6 +16,10 @@ settings = '\n'.join(p.read_text() for p in [src/'settings/mod.rs',src/'settings
 dispatch = (src/'settings/dispatch.rs').read_text()
 commands = set(re.findall(r'\bc\(\s*"([^"]+)"', (src.parent.parent/'penelope-commands/src/lib.rs').read_text()))
 special = {
+    'session.compact':'Commande /compact',
+    'mem.show':'Commande /pratique',
+    'mem.dream':'Commande /dream',
+    'mem.audit':'Commande /audit',
     'session.fork':'Commande /fork',
     'mem.forget':'Commande /oublie',
     'restart':'Commande /restart',
@@ -38,8 +42,8 @@ special = {
     'approve':'Commande /approvals',
     'deny':'Commande /approvals',
     'mission.start':'Commande /mission',
-    'mission.status':'Commande /mission ou contexte du fil',
-    'mission.stop':'Commande /mission stop',
+    'mission.status':'Missions, conversation sélectionnée ou /mission',
+    'mission.stop':'Missions ou /mission stop avec confirmation de l’identifiant',
     'session.budget':'Commande /budget',
     'session.project':'Commande /projet',
     'skill.rollback':'Skills ou /skill rollback',
@@ -53,8 +57,6 @@ special = {
     'session.purge':'Commande /purge',
 }
 def location(m):
-    if m.startswith("wf.") or m == "schedule.add":
-        return "Retiré de la surface V2 pendant la transition du compagnon"
     if m in special:
         return special[m]
     if m in groups:
