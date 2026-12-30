@@ -214,3 +214,10 @@ to{opacity:1;transform:none}
 @keyframes breathe{to{background:var(--accent);color:var(--bar)}
 }
 .real-list{overflow-wrap:anywhere}
+
+.memoryView { display:grid; gap:.75rem; max-width:100%; overflow-wrap:anywhere }
+.memoryView .row { flex-wrap:wrap; gap:.5rem }
+.memoryView .field { min-width:0; width:100%; flex:1 1 12rem }
+.memoryView .factItem { display:grid; gap:.35rem; min-width:0 }
+.memoryView small { display:block }
+.memoryView p { margin:.25rem 0; white-space:pre-wrap }

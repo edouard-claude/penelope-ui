@@ -55,9 +55,7 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
         "mode" => {
             rsx! {strong{{v["label"].as_str().or(v["mode"].as_str()).unwrap_or("Mode par défaut")}}}
         }
-        "projet" => {
-            rsx! {strong{{v["project"].as_str().filter(|s|!s.is_empty()).unwrap_or("Aucun projet associé")}}}
-        }
+        "projet" => rsx! {personal::Memory{data:v.clone()}},
         "quiet" if !v["quiet_hours"].is_object() && !v["quiet_hours"].is_array() => {
             rsx! {div{"Heures silencieuses · "{v["quiet_hours"].as_str().filter(|s|!s.is_empty()).unwrap_or("désactivées")}}}
         }

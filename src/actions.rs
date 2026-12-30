@@ -10,6 +10,7 @@ use penelope_companion::actions::{
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
+mod personal;
 mod results;
 
 const CLIENT: Client = if cfg!(feature = "apple-shell") {
@@ -262,7 +263,9 @@ pub fn Action(spec: String) -> Element {
         "mission" => "Lancer la mission avec sa commande de vérification",
         "budget" => "Modifier le plafond en dollars",
         "skill" => "Restaurer la version précédente de la skill",
-        "projet" => "Modifier le projet du fil",
+        "projet" if arg.starts_with(":oublier ") => "Oublier le souvenir et ses dérivés",
+        "projet" if arg.starts_with(":corriger ") => "Enregistrer une correction",
+        "projet" => "Confirmer le changement de projet ou de mémoire",
         "quiet" => "Changer les heures silencieuses",
         "dream" => "Consolider la mémoire du Mac",
         _ => "Confirmer l’action",
@@ -276,6 +279,7 @@ pub fn Action(spec: String) -> Element {
         if !controls(&a){p{"{OFFLINE}"}}
         else if let Some(reply)=&*output.read(){
             match reply{
+                Ok(v) if key=="projet"=>rsx!{personal::Memory{data:v.clone()}},
                 Ok(v) if key=="compact"=>rsx!{p{{v["text"].as_str().unwrap_or("Demande traitée par le Mac.")}}},
                 Ok(v)=>rsx!{tools::Results{value:v.clone()}},
                 Err(e)=>rsx!{p{class:"warn","{e}"}},

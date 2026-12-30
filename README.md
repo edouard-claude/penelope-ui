@@ -28,6 +28,17 @@ L’anneau près du sélecteur de modèle indique la part de la fenêtre utilis�
 
 Sur Mac et iPhone, touche l’anneau puis choisis **Résumer le contexte** pour confirmer la compaction de la session du Mac. Les anciens échanges restent visibles et le prochain appel fournit la nouvelle mesure. Cette action nécessite un Mac disponible et les droits de contrôle. Le sélecteur affiche le profil du fil, les attentes et les demandes d’export à valider sur le Mac.
 
+## Consulter les souvenirs du fil
+
+Ouvre Projet dans les actions d'un fil relié au Mac. Rattache le fil par
+identifiant, puis cherche un extrait ou ouvre Connaissances. Source affiche la
+référence conservée, les preuves et les dates disponibles. Un extrait externe
+peut être périmé. Corriger conserve l'historique. Oublier demande confirmation
+et vise aussi les dérivés. Bilan indique la dernière consolidation utile.
+
+Le contrôle passe par le Mac et le canal appairé. Le navigateur autonome sans
+accès aux commandes du Mac ne donne pas accès aux souvenirs.
+
 ## Créer un widget dans Atelier
 
 Ouvre **Widgets → Créer** et dicte ou saisis une description. Par exemple, « Quand je cherche des restaurants, affiche une carte OpenStreetMap avec un point par adresse ». Vérifie l’aperçu, demande une modification en texte, puis choisis **Publier dans le chat**. Le modèle peut alors proposer ce widget quand il dispose des coordonnées.
