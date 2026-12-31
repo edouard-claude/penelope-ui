@@ -103,7 +103,7 @@ presse-papiers. L’écoute réseau s’arrête après appairage.
 
 ## Vérification
 
-`python3 tools/voice-test/check.py` exerce le transport local, le CLI et des doublures
+`./tools/check voice` exerce le transport local, le CLI et des doublures
 HTTP et RPC. `node tools/voice-test/web.mjs` simule les périphériques du navigateur.
 Sur appareil, contrôler l’indicateur micro, l’écho, la coupure en milieu de réponse,
 le casque, la perte de réseau, le refus de permission et la reprise manuelle.

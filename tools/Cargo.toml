@@ -1,0 +1,19 @@
+[package]
+name = "ui-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Development only. Reuse the companion registry and the existing Apple stack.
+[dependencies]
+penelope-companion = {path = "../../penelope/crates/penelope-companion"}
+anyhow = "1"
+serde_json = "1"
+regex = "1"
+tempfile = "3"
+# Apple bundle metadata and streaming verification of the pinned archive.
+plist = "1"
+sha2 = "0.10"
+
+[profile.dev]
+debug = 0

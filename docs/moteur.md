@@ -1,6 +1,6 @@
 # Correspondance entre le moteur et l’interface
 
-Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiquent où chercher chaque fonction. Elles ne garantissent ni la couverture de chaque paramètre ni un test sur appareil. Les contrôles distants exigent un Mac associé, joignable et autorisé.
+Inventaire statique produit par `./tools/check coverage`. Les entrées indiquent où chercher chaque fonction. Elles ne garantissent ni la couverture de chaque paramètre ni un test sur appareil. Les contrôles distants exigent un Mac associé, joignable et autorisé.
 
 | Méthode | Accès |
 | --- | --- |

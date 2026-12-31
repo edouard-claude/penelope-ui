@@ -1,5 +1,7 @@
 <img align="right" src="docs/assets/penelope.png" width="80" height="80" alt="">
 
+La compilation et les essais utilisent Cargo et les SDK Apple sans interpréteur Python. Le choix du fournisseur appartient au cœur V2. MLX est facultatif.
+
 # Pénélope UI
 
 **Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. Compiler avec le dépôt voisin `penelope` à la révision fixée dans [la CI](.github/workflows/ci.yml). Les RPC de workflows ont été retirés. Le client V2 attend le compagnon et le daemon V2. Le profil local utilise MLX. Sur Mac et iPhone appairé, le sélecteur distingue dialogue OpenRouter, choix pour un tour et export avec aperçu. Le dialogue et le repli Auto exigent les [droits explicites du profil](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md#inférence). Les outils restent contrôlés par le Mac. Codex reste indisponible en conversation. Le Web autonome ne reçoit ni clé ni pouvoir de décision. Le paquet de coexistence est lié au compte macOS qui le construit. La distribution publique ci-dessous reste distincte.
@@ -114,8 +116,7 @@ cargo install dioxus-cli --version 0.7.10 --locked
 Pour le navigateur, lancer ces commandes à la place de `./tools/ios.sh`. Cette variante sert à examiner le rendu sans les ponts natifs.
 
 ```sh
-"$HOME/.cargo/bin/dx" build --platform web --no-default-features --features web --locked
-python3 -m http.server 41873 --bind 127.0.0.1 --directory target/dx/penelope-ui/debug/web/public
+"$HOME/.cargo/bin/dx" serve --platform web --no-default-features --features web --addr 127.0.0.1 --port 41873
 ```
 
 Ouvrir [localhost](http://127.0.0.1:41873). Pour un appareil physique, suivre le [guide de signature et d’association](docs/ios.md).

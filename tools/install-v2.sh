@@ -25,19 +25,7 @@ swiftc -I target/native/swift target/native/swift/penelope_apple.swift -swift-ve
 cp assets/Ruban.icns "$app/Contents/Resources/"
 cp "$build/penelope-ui" "$app/Contents/MacOS/penelope-ui-v2"
 swiftc -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
-python3 - "$app" "$helper" "$root" <<'PY'
-import plistlib,sys,pathlib
-app,helper,root=sys.argv[1:]
-for path,name,exe,suffix in [(app,'Pénélope V2','penelope-ui-v2',''),(helper,'Voix Pénélope V2','Voix','.voix')]:
-    p=dict(CFBundleName=name,CFBundleDisplayName=name,CFBundleIdentifier='local.penelope.atelier.v2'+suffix,
-        CFBundleExecutable=exe,CFBundlePackageType='APPL',CFBundleShortVersionString='2.0.0',CFBundleVersion='7',
-        CFBundleIconFile='Ruban.icns',LSUIElement=bool(suffix),NSHighResolutionCapable=True,
-        NSCameraUsageDescription='Joindre une photo au chat local.',
-        NSMicrophoneUsageDescription='Dialoguer avec Pénélope V2 sur ce Mac.',
-        NSLocalNetworkUsageDescription='Accepter un appel vocal depuis l’iPhone.',
-        LSEnvironment=dict(PENELOPE_V2_HOME=root,PENELOPE_HOME=root))
-    (pathlib.Path(path)/'Contents/Info.plist').write_bytes(plistlib.dumps(p))
-PY
+./tools/check bundle "$app" "$helper" "$root"
 for file in "$helper/Contents/Frameworks/WebRTC.framework" "$bin/"* "$app/Contents/MacOS/"*; do
   codesign --force --options runtime --sign - "$file"
 done
@@ -47,11 +35,7 @@ sign_local() {
   local target="$1" rights
   shift
   rights="$(mktemp)"
-  python3 - "$rights" "$@" <<'PYRIGHTS'
-import sys,plistlib
-with open(sys.argv[1], "wb") as out:
-    plistlib.dump({"com.apple.security." + item: True for item in sys.argv[2:]},out)
-PYRIGHTS
+  ./tools/check rights "$rights" "$@"
   codesign --force --options runtime --entitlements "$rights" --sign - "$target"
   rm "$rights"
 }
