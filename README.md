@@ -2,7 +2,7 @@
 
 # Pénélope UI
 
-**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. La distribution publique ci-dessous reste distincte.
+**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. Compiler avec le dépôt voisin `penelope` à la révision fixée dans [la CI](.github/workflows/ci.yml). Les RPC de workflows ont été retirés. Le client V2 attend le compagnon et le daemon V2. Le profil local utilise MLX. Le sélecteur hybride ne permet ni une boucle d’outils OpenRouter ni une conversation Codex. Le paquet de coexistence est lié au compte macOS qui le construit. La distribution publique ci-dessous reste distincte.
 
 [![CI](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-9876ff)](LICENSE)
@@ -68,13 +68,13 @@ Le chat suit un autre chemin. La [passerelle HTTPS](https://github.com/edouard-c
 
 ## Lancer l’interface
 
-Sur macOS avec Rust stable et les outils de compilation de Xcode, ces commandes ouvrent l’interface seule.
+Pour les deux branches de revue, sur macOS avec Rust 1.98 et les outils de compilation de Xcode, ces commandes ouvrent l’interface seule.
 
 ```sh
-git clone https://github.com/edouard-claude/penelope.git
-git clone https://github.com/edouard-claude/penelope-ui.git
+git clone --branch v2 https://github.com/edouard-claude/penelope.git
+git clone --branch v2 https://github.com/edouard-claude/penelope-ui.git
 cd penelope-ui
-cargo run --locked
+cargo +1.98 run --locked
 ```
 
 
