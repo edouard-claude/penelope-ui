@@ -2,7 +2,7 @@
 
 # Pénélope UI
 
-**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser le guide `docs/v2/PRISE-EN-MAIN.md` du cœur voisin. Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. La distribution publique ci-dessous reste distincte.
+**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. La distribution publique ci-dessous reste distincte.
 
 [![CI](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-9876ff)](LICENSE)
