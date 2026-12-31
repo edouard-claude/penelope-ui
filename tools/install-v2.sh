@@ -11,6 +11,11 @@ test ! -e "$app" || { echo "Destination déjà occupée"; exit 1; }
 build="${UI_BUILD:-$PWD/target/debug}"
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 test -x "$build/penelope-ui"
+# An apple-shell test run can leave a web executable at the desktop path.
+if ! /usr/bin/otool -L "$build/penelope-ui" | grep -q '/WebKit.framework/'; then
+  echo "Binaire macOS requis. Relancer cargo build --locked --no-default-features --features desktop --bin penelope-ui." >&2
+  exit 1
+fi
 test -x "$base/bin/penelope-v2"
 ./tools/rtc.sh
 mkdir -p "$app/Contents/"{Resources,MacOS}
