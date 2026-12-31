@@ -12,6 +12,7 @@ build="${UI_BUILD:-$PWD/target/debug}"
 rtc="$PWD/target/rtc/WebRTC.xcframework/macos-x86_64_arm64"
 test -x "$build/penelope-ui"
 test -x "$base/bin/penelope-v2"
+./tools/rtc.sh
 mkdir -p "$app/Contents/"{Resources,MacOS}
 helper="$app/Contents/Helpers/Voix.app"
 bin="$helper/Contents/MacOS"

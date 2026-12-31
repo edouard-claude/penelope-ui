@@ -2,9 +2,18 @@
 set -eu
 cd "$(dirname "$0")/.."
 cargo build --release --locked
-./tools/voice.sh
-./tools/inspect.sh
-app="$PWD/target/PenelopeV2.app"
+dest="$PWD/target/PenelopeV2.app"
+stage=$(mktemp -d "$PWD/target/bundle.XXXXXXXX")
+# Garder le paquet précédent si le remplacement est interrompu.
+cleanup() {
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ] && [ -d "$stage/previous.app" ]; then
+    mv "$stage/previous.app" "$dest" || return 1
+  fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
+app="$stage/PenelopeV2.app"
+PENELOPE_APP_STAGE="$app" ./tools/voice.sh
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 swiftc -O -parse-as-library tools/Camera.swift -o "$app/Contents/MacOS/Camera"
@@ -34,3 +43,8 @@ done
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --options runtime --sign "${PENELOPE_MAC_SIGN_IDENTITY:--}" "$app"
 codesign --verify --deep --strict "$app"
+./tools/inspect.sh
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  mv "$dest" "$stage/previous.app"
+fi
+mv "$app" "$dest"

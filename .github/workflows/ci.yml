@@ -57,6 +57,7 @@ jobs:
           cargo test --locked --manifest-path native/Cargo.toml
           ./tools/native.sh simulator
           ./tools/native.sh device
+          python3 tools/test-rtc.py
           ./tools/apple-check.sh
       - name: Exercer les canaux du relais en boucle locale
         run: |
