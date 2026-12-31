@@ -80,8 +80,33 @@ pub fn Picker(initial: String) -> Element {
         p{class:"sub",role:"status","{detail}"}
         if ready || busy(){
             div{class:"row",
-                for (title,cmd) in [("MLX","Repasse sur MLX."),("OpenRouter","Passe sur OpenRouter."),("Une demande","Utilise OpenRouter pour cette demande.")]{
-                    button{disabled:busy(),onclick:move |_|submit(cmd.into()),"{title}"}
+                for (title,cmd) in [("MLX","Repasse sur MLX."),("Dialogue OpenRouter","Dialogue OpenRouter"),("Un tour","OpenRouter pour un tour"),("Auto","Routage automatique")]{
+                    if title=="MLX" || v["policy"]=="Balanced" {
+                        button{disabled:busy(),onclick:move |_|submit(cmd.into()),"{title}"}
+                    }
+                }
+            }
+            if let Some(aliases)=v["resources"]["local_aliases"].as_array(){
+                div{class:"row",
+                    for alias in aliases.iter().filter_map(|a|a.as_str()){
+                        button{disabled:busy(),onclick:{let cmd=format!("alias:{alias}");move |_|submit(cmd.clone())},"Local · {alias}"}
+                    }
+                }
+            }
+            if v["policy"]=="Balanced" {
+                div{class:"row",
+                    button{disabled:busy(),onclick:move |_|submit("Mission MLX".into()),"Mission sur MLX"}
+                    button{disabled:busy(),onclick:move |_|submit("Mission OpenRouter".into()),"Mission sur OpenRouter"}
+                }
+                div{class:"row",
+                    for (title,cmd) in [("Demander avant repli","Demande avant repli"),("Sans attente","Local sans attente"),("Auto avec outils","Routage avec outils")]{
+                        button{disabled:busy(),onclick:move |_|submit(cmd.into()),"{title}"}
+                    }
+                }
+                p{class:"sub","Le dialogue suit les droits du profil. Auto permet un repli autorisé avant envoi. Les exports avec aperçu restent sans historique ni outils."}
+                div{class:"row",
+                    button{disabled:busy(),onclick:move |_|submit("Passe sur OpenRouter.".into()),"Aperçu par message"}
+                    button{disabled:busy(),onclick:move |_|submit("Utilise OpenRouter pour cette demande.".into()),"Un seul export"}
                 }
             }
             if v["pending_review"]==true {
@@ -102,12 +127,14 @@ pub fn Picker(initial: String) -> Element {
                 pre{class:"scroll",{serde_json::to_string_pretty(&v["resources"]).unwrap_or_default()}}
                 button{disabled:busy(),onclick:move |_|submit("Pourquoi es-tu en attente ?".into()),"Relire l’état"}
             }
+            if v["policy"]=="Balanced" {
             div{class:"row",small{"{status}"}span{class:"grow"}button{disabled:data.busy(),onclick:move |_|request+=1,"Actualiser les modèles OpenRouter"}}
             input{class:"field",aria_label:"Rechercher un modèle",placeholder:"Filtrer les tarifs par million de tokens",value:"{query}",oninput:move |e|query.set(e.value())}
             div{class:"routes scroll",
                 for [id,title,prompt,output] in rows{
                     div{class:"routeOption",key:"{id}",span{class:"grow",strong{"{title}"}small{"{id}"}small{"Entrée {prompt} · Sortie {output}"}}}
                 }
+            }
             }
         }else{
             p{class:"sub","Utilise le fil relié au Mac pour changer de cible ou consulter une demande d’export."}
