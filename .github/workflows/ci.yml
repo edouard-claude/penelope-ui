@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: edouard-claude/penelope
-          ref: bfe84341da655aea7f98b4dbff4c4576739fda6c
+          ref: edb156472f6429fe6a904cec51b5c93b87b37d4d
           path: penelope
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
