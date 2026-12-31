@@ -1,10 +1,10 @@
 <img align="right" src="docs/assets/penelope.png" width="80" height="80" alt="">
 
-La compilation et les essais utilisent Cargo et les SDK Apple sans interpréteur Python. Le choix du fournisseur appartient au cœur V2. MLX est facultatif.
-
 # Pénélope UI
 
-**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Les services se lancent avec `~/.local/penelope-v2/service.py start`. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR temporaire de `~/.local/penelope-v2/wifi.py`. Compiler avec le dépôt voisin `penelope` à la révision fixée dans [la CI](.github/workflows/ci.yml). Les RPC de workflows ont été retirés. Le client V2 attend le compagnon et le daemon V2. Le profil local utilise MLX. Sur Mac et iPhone appairé, le sélecteur distingue dialogue OpenRouter, choix pour un tour et export avec aperçu. Le dialogue et le repli Auto exigent les [droits explicites du profil](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md#inférence). Les outils restent contrôlés par le Mac. Codex reste indisponible en conversation. Le Web autonome ne reçoit ni clé ni pouvoir de décision. Le paquet de coexistence est lié au compte macOS qui le construit. La distribution publique ci-dessous reste distincte.
+La compilation et les essais utilisent Cargo et les SDK Apple sans interpréteur Python. Le choix du fournisseur appartient au cœur V2. MLX est facultatif.
+
+**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR Wi-Fi temporaire du Mac. Compiler avec le dépôt voisin `penelope` à la révision fixée dans [la CI](.github/workflows/ci.yml). Les RPC de workflows ont été retirés. Le client V2 attend le compagnon et le daemon V2. Le profil local utilise MLX. Sur Mac et iPhone appairé, le sélecteur distingue dialogue OpenRouter, choix pour un tour et export avec aperçu. Le dialogue et le repli Auto exigent les [droits explicites du profil](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md#inférence). Les outils restent contrôlés par le Mac. Codex reste indisponible en conversation. Le Web autonome ne reçoit ni clé ni pouvoir de décision. Le paquet de coexistence est lié au compte macOS qui le construit. La distribution publique ci-dessous reste distincte.
 
 [![CI](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-9876ff)](LICENSE)
