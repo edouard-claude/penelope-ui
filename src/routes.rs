@@ -69,6 +69,8 @@ pub fn Picker(initial: String) -> Element {
     let review = &v["review"];
     let rows = data.search(&query());
     let ready = !cfg!(feature = "web") && !busy();
+    let router = v["policy"] == "Balanced" && v["resources"]["openrouter"] != false;
+    let chatgpt = v["policy"] == "Balanced" && v["resources"]["chatgpt"].is_object();
     let mut submit = move |text: String| {
         action.with_mut(|a| {
             a.0 = text;
@@ -81,10 +83,17 @@ pub fn Picker(initial: String) -> Element {
         if ready || busy(){
             div{class:"row",
                 for (title,cmd) in [("MLX","Repasse sur MLX."),("Dialogue OpenRouter","Dialogue OpenRouter"),("Un tour","OpenRouter pour un tour"),("Auto","Routage automatique")]{
-                    if title=="MLX" || v["policy"]=="Balanced" {
+                    if title=="MLX" || router {
                         button{disabled:busy(),onclick:move |_|submit(cmd.into()),"{title}"}
                     }
                 }
+            }
+            if chatgpt {
+                div{class:"row",
+                    button{disabled:busy(),onclick:move |_|submit("Passe sur Codex".into()),"Codex · ChatGPT"}
+                    button{disabled:busy(),onclick:move |_|submit("Utilise Codex pour cette demande".into()),"Codex pour un tour"}
+                }
+                p{class:"sub","Utilise le quota et les éventuels crédits ChatGPT. Les outils restent sous le contrôle du Mac."}
             }
             if let Some(aliases)=v["resources"]["local_aliases"].as_array(){
                 div{class:"row",
@@ -96,8 +105,11 @@ pub fn Picker(initial: String) -> Element {
             if v["policy"]=="Balanced" {
                 div{class:"row",
                     button{disabled:busy(),onclick:move |_|submit("Mission MLX".into()),"Mission sur MLX"}
-                    button{disabled:busy(),onclick:move |_|submit("Mission OpenRouter".into()),"Mission sur OpenRouter"}
+                    if router {button{disabled:busy(),onclick:move |_|submit("Mission OpenRouter".into()),"Mission sur OpenRouter"}}
+                    if chatgpt {button{disabled:busy(),onclick:move |_|submit("Mission Codex".into()),"Mission sur Codex"}}
                 }
+            }
+            if router {
                 div{class:"row",
                     for (title,cmd) in [("Demander avant repli","Demande avant repli"),("Sans attente","Local sans attente"),("Auto avec outils","Routage avec outils")]{
                         button{disabled:busy(),onclick:move |_|submit(cmd.into()),"{title}"}
@@ -127,7 +139,7 @@ pub fn Picker(initial: String) -> Element {
                 pre{class:"scroll",{serde_json::to_string_pretty(&v["resources"]).unwrap_or_default()}}
                 button{disabled:busy(),onclick:move |_|submit("Pourquoi es-tu en attente ?".into()),"Relire l’état"}
             }
-            if v["policy"]=="Balanced" {
+            if router {
             div{class:"row",small{"{status}"}span{class:"grow"}button{disabled:data.busy(),onclick:move |_|request+=1,"Actualiser les modèles OpenRouter"}}
             input{class:"field",aria_label:"Rechercher un modèle",placeholder:"Filtrer les tarifs par million de tokens",value:"{query}",oninput:move |e|query.set(e.value())}
             div{class:"routes scroll",
