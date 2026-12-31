@@ -38,7 +38,6 @@ pub fn More(group: String) -> Element {
     }
     let label = match group.as_str() {
         "Missions" => "Validations et tâches du Mac",
-        "Workflows" => "Bibliothèque et exécutions du Mac",
         "Automatisations" => "Planifications du Mac",
         "Mémoire" => "Souvenirs du Mac",
         "Modèles" => "Profils et simulation du routage",
@@ -61,7 +60,7 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
     let mut input = use_signal(String::new);
     let mut result = use_signal(|| None::<Value>);
     let mut time = use_signal(|| "08:00".to_string());
-    let mut operation = use_signal(|| "pause".to_string());
+
     let mut error = use_signal(String::new);
     let mut confirm = use_signal(|| false);
     let mut busy = use_signal(|| false);
@@ -87,7 +86,7 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
     let revision = result
         .read()
         .as_ref()
-        .map(|val| format!("{}-{}", val["question"]["n"], val["fingerprint"]))
+        .map(|val| val["question"]["n"].to_string())
         .unwrap_or_default();
     rsx! {
         div{class:"toolForm",
@@ -103,20 +102,13 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
                 if tool.method=="schedule.add"{
                     label{"Tous les jours à l’heure du Mac" input{class:"field",r#type:"time",value:"{time}",oninput:move |e|{time.set(e.value());confirm.set(false);}}}
                 }
-                if tool.method=="wf.control"{
-                    select{class:"field",aria_label:"Action",value:"{operation}",onchange:move |e|{operation.set(e.value());confirm.set(false);},
-                        for (op,title) in [("pause","Mettre en pause"),("resume","Reprendre"),("retry-step","Réessayer l’étape"),("cancel","Annuler l’exécution")]{
-                            option{value:op,"{title}"}
-                        }
-                    }
-                }
                 if tool.method=="skill.install"{p{class:"warn","Une skill tierce peut contenir du code. Vérifie la source et ses permissions avant de continuer."}}
                 if tool.method=="shutdown"{p{class:"warn","Les traitements du Mac seront interrompus. La relance peut nécessiter un accès au Mac."}}
                 if tool.method=="backup"{p{class:"sub","La rotation habituelle des sauvegardes du Mac s’applique."}}
                 if confirm(){p{class:"warn","Confirmer « {tool.name} » sur le Mac ?"}}
                 if tool.method=="onboard.next" && result.read().is_some(){small{"Parcours de personnalisation"}}else{
                 button{class:"primary",disabled:busy()||tool.needs_input(&input()),onclick:move |_|{
-                    let Some(packet)=tool.request(&session,&input(),&time(),&operation(),confirm()) else{confirm.set(true);return};
+                    let Some(packet)=tool.request(&session,&input(),&time(),confirm()) else{confirm.set(true);return};
                     confirm.set(false);busy.set(true);result.set(None);error.set(String::new());
 
                     spawn(async move{
@@ -130,7 +122,7 @@ pub fn Tools(group: String, #[props(default)] method: String) -> Element {
             }
             if !error().is_empty(){p{class:"warn","{error}"}}
             if let Some(value)=result(){
-                if tool.follow_up(&value){
+                if tool.method=="onboard.next" && tool.follow_up(&value){
                     FollowUp{key:"{revision}",value,result,busy,error}
                 }else{Results{value}}
             }
@@ -148,19 +140,16 @@ fn FollowUp(
     let mut confirm = use_signal(|| false);
     let s = store();
     let a = s.read();
-    let session = &a.threads[a.ti].session;
     let q = &value["question"];
     let question = q.is_object();
-    let launch = value["fingerprint"].is_string();
-    let action = if launch {
-        "Lancer ce plan"
-    } else if question {
+
+    let action = if question {
         "Suivant"
     } else {
         "Enregistrer les préférences"
     };
 
-    let packet = follow_up_packet(&value, session, &answer(), confirm());
+    let packet = follow_up_packet(&value, &answer(), confirm());
     rsx! {
         if question{
             small{"Question {q[\"position\"]} / {q[\"total\"]}"}
@@ -172,8 +161,7 @@ fn FollowUp(
             if q["choices"].as_array().is_none_or(Vec::is_empty){
                 input{class:"field",aria_label:"Ta réponse",value:"{answer}",placeholder:"Laisser vide pour passer",oninput:move |e|answer.set(e.value())}
             }
-        }else if launch{
-            Results{value:value["draft"].clone()}
+
         }else{p{{value["text"].as_str().unwrap_or_default()}}}
         button{class:"hi",disabled:busy()||!actions::controls(&a),onclick:move |_|{
             let Some(request)=packet.clone() else{confirm.set(true);return};

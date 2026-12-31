@@ -20,135 +20,6 @@ pub fn Panel(title: &'static str, children: Element) -> Element {
     }
 }
 #[component]
-pub fn LibraryView() -> Element {
-    let mut s = store();
-    let a = s.read();
-    rsx! {
-        div { class: "row",
-            div { class: "grow",
-                h1 { "Workflows" }
-                small { "Crée un parcours dans le chat ou modifie une définition existante." }
-            }
-            Btn {
-                icon: "plus",
-                class: "outline",
-                label: "Nouveau",
-                onclick: move |_| {
-                    let mut x = s.write();
-                    let i=x.create_flow();x.editor(i)
-                },
-            }
-        }
-        tools::More{group:"Workflows".to_string()}
-        div { class: "askwf",
-            div { class: "row",
-                Mark {}
-                b { "Demander à Pénélope" }
-                span { class: "grow" }
-                small { "Brouillon dans le chat" }
-            }
-            textarea {
-                id: "ask",
-                aria_label: "Demande de workflow",
-                value: "{a.ask}",
-                oninput: move | e | s.write().ask = e
-                        .value(),
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter && !e.modifiers().shift() {
-                        e.prevent_default();
-                        let mut x = s.write();
-                        x.ask_chat();
-                        x.send(true)
-                    }
-                },
-            }
-            div { class: "row",
-                Btn {
-                    icon: "message-square",
-                    label: "Ouvrir le chat",
-                    onclick: move |_| s.write().ask_chat(),
-                }
-                span { class: "grow" }
-                Btn {
-                    icon: "arrow-up",
-                    label: "Envoyer",
-                    class: "primary",
-                    onclick: move |_| {
-                        let mut x = s.write();
-                        if !x.ask.trim().is_empty() {
-                            x.ask_chat();
-                            x.send(true)
-                        }
-                    },
-                }
-            }
-        }
-        for (label, range) in [
-            ("Mes workflows", (MODELS.len()..a.flows.len()).rev().collect::<Vec<_>>()),
-            ("Modèles de Pénélope · parcours simplifiés", (0..MODELS.len().min(a.flows.len())).collect()),
-        ]
-        {
-            div { class: "wf-title", "{label}" }
-            for i in range {
-                {
-                    let f = &a.flows[i];
-                    let text = f
-                        .nodes
-                        .iter()
-                        .filter(|n| n.id != 0)
-                        .map(|n| n.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join("  →  ");
-                    let last = a.runs.iter().rposition(|r| r.source == i);
-                    rsx! {
-                        div { class: if a.fi == i { "flowrow selected" } else { "flowrow" },
-                            button {
-                                class: "pick",
-                                onclick: move
-                                |_| {
-                                    let mut x = s.write();
-                                    x.fi = i;
-                                    x.right = true;
-                                    x.drawer = 2;
-                                },
-                                span { class: "tile",
-                                    Icon { name: "workflow" }
-                                }
-                                span { class: "grow",
-                                    b { class: "cut", "{f.name}" }
-                                    small { class: "cut", "{text}" }
-                                }
-                                span { class: "token",
-                                    if i < MODELS.len() {
-                                        "Modèle"
-                                    } else if let Some(j) = last {
-                                        "{a.runs[j].state.text()}"
-                                    } else {
-                                        "{f.nodes.len()-1} étapes"
-                                    }
-                                }
-                            }
-                            if let Some(j) = last {
-                                Btn {
-                                    icon: "activity",
-                                    tip: "Suivre",
-                                    onclick: move |_| s.write().watch(j),
-                                }
-                            }
-                            Btn {
-                                icon: "pencil",
-                                tip: "Modifier dans Workflows",
-                                onclick: move | _ | s.write()
-                                        .copy_edit(i),
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-#[component]
 pub fn Composer() -> Element {
     let mut s = store();
     let a = s.read();
@@ -162,6 +33,9 @@ pub fn Composer() -> Element {
                     span{class:"grow"}
                     "Voir"
                 }
+            }
+            if cfg!(all(feature="web",not(feature="apple-shell"))){
+                WebVoice{key:"{a.threads[i].session}",thread:a.threads[i].session.clone()}
             }
             attachments::Chip{}
             actions::Suggestions{}
@@ -182,8 +56,13 @@ pub fn Composer() -> Element {
                 attachments::Add{key:"{a.threads[i].session}"}
                 attachments::Connections{key:routes::host(&a)}
                 if cfg!(feature="apple-shell"){
-                    button{aria_label:"Conversation vocale",id:"voice",onclick:move |_|{let _=document::eval("window.webkit.messageHandlers.penelope.postMessage('voice')");},Icon{name:"mic"}}
+                    button{aria_label:"Conversation vocale",id:"voice",onclick:move |_|{
+                        let thread=s.read().threads[i].session.clone();
+                        let bridge=document::eval("window.webkit.messageHandlers.penelope.postMessage({voice:await dioxus.recv()})");
+                        let _=bridge.send(thread);
+                    },Icon{name:"mic"}}
                 }else if cfg!(all(feature="desktop",unix)){
+                    MacVoice{}
                     routes::MacSettings{}
                 }
                 span { class: "grow" }
@@ -206,6 +85,7 @@ pub fn ChatView() -> Element {
     let i = a.ti;
     let d = &a.threads[i];
     rsx! {
+        button{class:"outline",onclick:move |_|missions::open(s,i),Icon{name:"layers"}"Suivre la mission du fil"}
         if d.posts.is_empty() {
             div{class:"emptyChat",Mark{} h2{"Que veux-tu faire ?"}small{"Tape / pour voir les commandes."}
                 if !cfg!(feature="apple-shell"){small{"⌘ K pour rechercher · ⌘ J pour un nouveau fil"}}
@@ -225,7 +105,10 @@ pub fn ChatView() -> Element {
                     "Pénélope" small { " · {p.via}" }
                 }
                 div { class: "message",
-                    if p.active{
+                    if p.flow.is_some(){
+                        small{"Historique V1 · lecture seule"}
+                        pre{"{p.answer}"}
+                    }else if p.active{
                         ActivityLabel{phase:a.link.presence["activity"].as_str().unwrap_or_default().to_string()}
                     }else if let Some((prefix,id))=p.approval.as_deref().map(|id|("",id)).or_else(||crate::approvals::hint(&p.answer,&p.via)){
                         if !prefix.is_empty(){crate::markdown::Answer{text:prefix.to_string()}}
@@ -241,26 +124,7 @@ pub fn ChatView() -> Element {
                         widgets::Preview { widget: w.clone() }
                         button{class:"outline",onclick:{let w=w.clone();move |_|{let mut x=s.write();x.nav(Widgets);x.widget_focus=w.key()}},"Ouvrir dans Widgets"}
                     }
-                    if let Some(j) = p.flow {
-                        div { class: "wfanswer",
-                            b { "{a.flows[j].name}" }
-                            div { class: "row",
-                                Btn {
-                                    icon: "workflow",
-                                    label: "Ouvrir dans Workflows",
-                                    class: "outline",
-                                    onclick: move |_| s.write().editor(j),
-                                }
-                                if let Some(ri) = a.runs.iter().rposition(|r| r.source == j) {
-                                    Btn {
-                                        icon: "activity",
-                                        label: "Suivre",
-                                        onclick: move |_| s.write().watch(ri),
-                                    }
-                                }
-                            }
-                        }
-                    }
+
                     if let Some(stats)=&p.metrics {
                         crate::metrics::Footer{key:"{p.key}", stats:stats.clone()}
                     }
@@ -272,77 +136,14 @@ pub fn ChatView() -> Element {
 
     }
 }
-fn plan(x: &mut State, f: usize) {
-    x.plan(f);
-    x.nav(Rules);
-    x.right = true;
-    x.drawer = 2;
-}
 #[component]
 pub fn Lists() -> Element {
+    let mut filter = use_signal(String::new);
     let mut s = store();
     let a = s.read();
-    let mut filter = use_signal(String::new);
     rsx! {
         match a.page {
-            Missions => rsx! {
-                div { class: "row",
-                    h1 { class: "grow", "Missions" }
-                    Btn {
-                        icon: "plus",
-                        label: "Nouvelle mission",
-                        class: "primary",
-                        onclick: move |_| s.write().nav(Library),
-                    }
-                }
-                tools::More{group:"Missions".to_string()}
-                live::Activity {rules:false}
-                if !a.runs.is_empty(){small {"Exécutions suivies"}
-                div { class: "row bar",
-                    for tag in ["Toutes", "En cours", "À valider", "En pause", "Terminé"] {
-                        button {
-                            class: if filter() == tag { "hi" } else { "" },
-                            onclick: move | _ | filter.set(tag
-                                    .into()),
-                            "{tag}"
-                        }
-                    }
-                }
-                div { class: "board",
-                    for (i, r) in a.runs.iter().enumerate().rev() {
-                        if filter().is_empty() || filter() == "Toutes" || filter() == r.state.text() {
-                            div {
-                                class: if i == a.ri { "job selected" } else { "job" },
-                                onclick: move |_| {
-                                    let mut x = s.write();
-                                    x.ri = i;
-                                    x.right = true;
-                                    x.drawer = 2;
-                                },
-                                i { class: "dot" }
-                                span { class: "tile",
-                                    Icon { name: "workflow" }
-                                }
-                                div { class: "cut",
-                                    b { "{r.flow.name}" }
-                                    small { class: "cut", "{r.flow.node(r.at).name}" }
-                                }
-                                span { class: "sub", "{r.state.text()}" }
-                                small { class: "progress", "{r.history.len()} étapes" }
-                                Btn {
-                                    icon: "arrow-up-right",
-                                    tip: "Ouvrir le suivi",
-                                    onclick: move |e: MouseEvent| {
-                                        e.stop_propagation();
-                                        s.write().watch(i)
-                                    },
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            },
+            Missions => rsx! { missions::Board{} },
             Memory => rsx! {
                 div { class: "row",
                     h1 { class: "grow", "Mémoire" }
@@ -398,44 +199,9 @@ pub fn Lists() -> Element {
             _ => rsx! {
                 div { class: "row",
                     h1 { class: "grow", "Automatisations" }
-                    Btn {
-                        icon: "plus",
-                        label: "Nouvelle règle",
-                        class: "primary",
-                        onclick: move |_| {
-                            let i = s.peek().fi;
-                            plan(&mut s.write(), i)
-                        },
-                    }
                 }
                 tools::More{group:"Automatisations".to_string()}
-                live::Activity {rules:true}
-                small { "Brouillons locaux" }
-                div { class: "board gap",
-                    for (i, r) in a.rules.iter().enumerate() {
-                        button {
-                            class: if i == a.ai { "wide pick selected" } else { "wide pick" },
-                            onclick: move |_| {
-                                let mut x = s.write();
-                                x.ai = i;
-                                x.right = true;
-                                x.drawer = 2;
-                            },
-                            Icon { name: "clock-3" }
-                            span { class: "grow",
-                                b { "{r.name}" }
-                                small { "{r.when} · {r.time}" }
-                            }
-                            span { class: "token",
-                                if r.on {
-                                    "Active"
-                                } else {
-                                    "Suspendue"
-                                }
-                            }
-                        }
-                    }
-                }
+                live::Activity {}
             },
         }
     }
@@ -444,14 +210,6 @@ pub fn Lists() -> Element {
 pub fn Details() -> Element {
     let mut s = store();
     let a = s.read();
-    let i = a.fi;
-    let f = &a.flows[i];
-    let ri = a.ri;
-    let copy_label = if i < MODELS.len() {
-        "Modifier une copie"
-    } else {
-        "Modifier"
-    };
     let title = match a.page {
         Rules => "Paramètres",
         Memory => "Note",
@@ -463,91 +221,8 @@ pub fn Details() -> Element {
     rsx! {
         Panel { title,
             match a.page {
-                Library => rsx! {
-                    section {
-                        div { class: "row purple",
-                            Icon { name: "workflow" }
-                            "Workflow"
-                        }
-                        h2 { "{f.name}" }
-                        for (k, n) in f.nodes.iter().filter(|n| n.id != 0).enumerate() {
-                            div { class: "log row",
-                                span { class: "tile", "{k+1}" }
-                                "{n.name}"
-                            }
-                        }
-                        p { "{f.slug}" }
-                        div { class: "pile",
-                            Btn {
-                                icon: "pencil",
-                                class: "primary",
-                                label: copy_label,
-                                onclick: move |_| s.write().copy_edit(i),
-                            }
-                            Btn {
-                                icon: "play",
-                                label: "Lancer sur le Mac",
-                                class: "outline",
-                                onclick: move |_| {
-                                    execution::start(s,i,None);
-                                },
-                            }
-                        }
-                        div { class: "gap",
-                            Btn {
-                                icon: "clock-3",
-                                label: "Planifier",
-                                class: "wide outline",
-                                onclick: move |_| plan(&mut s.write(), i),
-                            }
-                        }
-                        if let Some(t) = f.thread {
-                            Btn {
-                                icon: "message-square",
-                                label: "Retour au chat",
-                                class: "wide",
-                                onclick: move |_| s.write().thread(t),
-                            }
-                        }
-                    }
-                    section {
-
-                        h4 { "Exécutions" }
-                        for (j, r) in a.runs.iter().enumerate().rev().filter(|(_, r)| r.source == i) {
-                            button { class: "wide", onclick: move |_| s.write().watch(j),
-                                Icon { name: "activity" }
-                                "#{j+1} · {r.state.text()}"
-                            }
-                        }
-                    }
-                },
-                Missions => rsx! {
-                    if a.runs.is_empty(){
-                        section { b{"Journal partagé"} p{"Les exécutions du Mac apparaissent ici sur chaque appareil associé."} live::Badge{} }
-                    }else{
-                    section {
-                        h2 { "{a.runs[ri].flow.name}" }
-                        p { "{a.runs[ri].flow.node(a.runs[ri].at).name}" }
-                        div { class: "pile",
-                            editor::RunButtons { index: ri }
-                        }
-                        div { class: "gap",
-                            Btn {
-                                icon: "activity",
-                                label: "Suivre dans Workflows",
-                                class: "wide outline",
-                                onclick: move | _ | s
-                                        .write().watch(ri),
-                            }
-                        }
-                    }
-                }
-                },
                 Memory => rsx! {
                     NoteEditor { key: "{a.ni}", index: a.ni }
-                },
-                Rules => rsx! {
-                    if a.ai<a.rules.len(){RuleEditor { key: "{a.ai}", index: a.ai }}
                 },
                 Chat => rsx! {
                     section {
@@ -630,62 +305,6 @@ fn NoteEditor(index: usize) -> Element {
     }
 }
 #[component]
-fn RuleEditor(index: usize) -> Element {
-    let mut s = store();
-    let a = s.read();
-    let r = &a.rules[index];
-    rsx! {
-        section {
-            input {
-                class: "field",
-                value: "{r.name}",
-                oninput: move | e | s
-                        .write().rules[index].name = e.value(),
-            }
-            "Déclencheur"
-            select {
-                class: "field",
-                value: "{r.when}",
-                onchange: move | e | s.write().rules[index].when = e
-                        .value(),
-                for name in penelope_companion::execution::triggers() {
-                    option { value: name, selected: name == r
-                                .when, "{name}" }
-                }
-            }
-            input {
-                class: "field",
-                value: "{r.time}",
-                oninput: move
-                        | e | s.write().rules[index].time = e.value(),
-            }
-            "Workflow"
-            select {
-                class: "field",
-                value: "{r.flow}",
-                onchange: move | e | s.write().assign_rule(index,&e.value()),
-                for (i, f) in a.flows.iter().enumerate() {
-                    option { value: "{i}", selected: i == r.flow, "{f.name}" }
-                }
-            }
-            label { class: "row",
-                input {
-                    r#type: "checkbox",
-                    checked: r.on,
-                    onchange: move | e | s.write()
-                            .rules[index].on = e.checked(),
-                }
-                "Règle active"
-            }
-            p { "Le Mac crée une nouvelle planification avec cette version du workflow." }
-            Btn{icon:"clock-3",label:"Planifier sur le Mac",class:"wide primary",onclick:move |_|{
-                let i=s.peek().rules[index].flow;
-                execution::start(s,i,Some(index));
-            }}
-        }
-    }
-}
-#[component]
 pub fn Overlay() -> Element {
     let mut s = store();
     let a = s.read();
@@ -747,16 +366,6 @@ pub fn Overlay() -> Element {
                             }
                         }
                     }
-                    for (i, r) in a.runs.iter().enumerate() {
-                        if format!("{} {}", r.flow.name, r.state.text()).to_lowercase().contains(&query) {
-                            button {
-                                class: "wide",
-                                onclick: move |_| s.write().watch(i),
-                                Icon { name: "activity" }
-                                "{r.flow.name} · {r.state.text()}"
-                            }
-                        }
-                    }
                     for (i, t) in a.threads.iter().enumerate() {
                         if t.name.to_lowercase().contains(&query) {
                             button {
@@ -790,24 +399,6 @@ pub fn Overlay() -> Element {
                         }
                         p { class: "muted", "Le choix s’applique à cette session. L’icône du Mac reste Ruban." }
                         button { class: "primary wide", onclick: move |_| s.write().modal = None, "Fermer" }
-                    } else if mode == "add" {
-                        h2 { "Insérer une étape" }
-                        for (kind, label) in KINDS[..3].iter().copied().enumerate() {
-                            button {
-                                class: "wide",
-                                onclick: move |_| {
-                                    let mut x = s.write();
-                                    x.add_node(kind);
-                                    x.modal = None;
-                                    x.right = true;
-                                    x.drawer = 2;
-                                },
-                                "{label}"
-                            }
-                        }
-                    } else if mode == "json" {
-                        h2 { "Définition du workflow" }
-                        {editor::export_link(&a.flows[a.fi])}
                     } else if mode == "ref" {
                         h3{"Insérer une note"}
                         if !a.notes.iter().any(|n|n.enabled){small{"Aucune note active pour le moment."}}
@@ -821,18 +412,6 @@ pub fn Overlay() -> Element {
                                     x.modal = None;
                                 },
                                 "{n.name}"
-                            }
-                        }
-                    } else if let Some(id) = mode.strip_prefix("node-").and_then(|k| k.parse::<usize>().ok()) {
-                        {
-                            let r = &a.runs[a.ri];
-                            let n = r.flow.node(id);
-                            rsx! {
-                                h2 { "{n.name}" }
-                                p { "{n.prompt}" }
-                                for (i, (_, text)) in r.history.iter().enumerate().filter(|(_, h)| h.0 == id) {
-                                    p { "Étape {i+1} · {text}" }
-                                }
                             }
                         }
                     }
@@ -852,7 +431,6 @@ fn ActivityLabel(phase: String) -> Element {
         "web" => "Consulte le Web",
         "files" => "Travaille sur les fichiers",
         "memory" => "Consulte la mémoire",
-        "workflow" => "Traite le workflow",
         "shell" => "Utilise le terminal",
         "tool" => "Utilise un outil",
         "review" => "Analyse le résultat",
@@ -866,4 +444,48 @@ fn quick_mcp() -> Element {
     return rsx! {crate::settings::QuickMcp{}};
     #[cfg(not(feature = "apple-shell"))]
     rsx! {}
+}
+
+#[component]
+fn MacVoice() -> Element {
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    {
+        let s = store();
+        let mut unavailable = use_signal(|| false);
+        rsx! {
+            button {aria_label:"Conversation vocale sur le Mac",onclick: move |_|{
+                let a=s.read();
+                unavailable.set(!open_voice_thread(&a.threads[a.ti].session));
+            },Icon{name:"mic"}}
+            if unavailable(){small{"Profil vocal V2 indisponible"}}
+        }
+    }
+    #[cfg(not(all(feature = "desktop", target_os = "macos")))]
+    rsx! {}
+}
+
+#[component]
+fn WebVoice(thread: String) -> Element {
+    use_drop(|| {
+        let _ = document::eval("window.stopLocalVoice?.()");
+    });
+    rsx! {
+        details{id:"local-voice","data-thread":thread,
+            onmounted: move |_|{let _=document::eval(include_str!("voice.js"));},
+            summary{Icon{name:"mic"} span{id:"voice-status",role:"status","Voix · micro coupé"}}
+            small{id:"voice-session","Code local de penelope voice --web"}
+            div{class:"row",
+                input{id:"voice-key",r#type:"password",autocomplete:"off",placeholder:"Code à usage unique",aria_label:"Code vocal local"}
+                button{id:"voice-connect","Parler"}
+                button{id:"voice-end","Arrêter"}
+            }
+            div{class:"row",
+                button{id:"voice-mic","Couper le micro"}
+                button{id:"voice-sound","Couper le son"}
+                button{id:"voice-cut","Interrompre"}
+            }
+            div{id:"voice-text"}
+            div{id:"voice-answer"}
+        }
+    }
 }

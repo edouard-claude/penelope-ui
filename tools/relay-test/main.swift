@@ -71,15 +71,26 @@ h.down = {
   engine = nil
 }
 h.input = { engine?.write($0) }
+// Chaque reconnexion lance un nouveau moteur et recommence le protocole vocal.
+// Comme Duplex.stop, abandonner les fragments et la génération de l’ancien flux.
+p.down = { packets = Packets() }
 p.input = { data in
   guard let events = packets.feed(chunk: data) else { fatalError("Trame invalide") }
   for event in events {
+    switch event {
+    case .select: p.send(Wire.packet(85, Data("ui-main".utf8))); continue
+    case .session(let id): precondition(id == "s_test"); continue
+    case .transcript(let text): precondition(text == "test"); continue
+    case .answer(let text): precondition(text == "ok"); continue
+    case .generation, .rate, .generating, .token: continue
+    default: break
+    }
     position += 1
     switch (position, event) {
-    case (1, .ready): p.send(Data(repeating: 8, count: 640 * 5) + Data(repeating: 0, count: 640 * 25))
+    case (1, .ready): p.send(Wire.packet(80, Data(repeating: 8, count: 640 * 5)) + Wire.packet(80, Data(repeating: 0, count: 640 * 25)))
     case (2, .speech), (3, .thinking): break
     case (4, .play(let wav)): precondition(wav.starts(with: Data("RIFF".utf8)))
-    case (5, .done): p.send(Data(repeating: 8, count: 640 * 4))
+    case (5, .done): p.send(Wire.packet(80, Data(repeating: 8, count: 640 * 4)))
     case (6, .speech):
       precondition(pinned == pin && comparisons == (legacy ? 0 : 1))
       print("Dialogue, WAV et interruption OK")

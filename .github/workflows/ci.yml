@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: edouard-claude/penelope
-          ref: 7ddebfc29f9def6d263cf9363807b9c5b0f2a0ae
+          ref: edb156472f6429fe6a904cec51b5c93b87b37d4d
           path: penelope
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -39,6 +39,12 @@ jobs:
           rustup toolchain install 1.98 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown,aarch64-apple-ios-sim,aarch64-apple-ios
           rustup override set 1.98
       - run: cargo fmt --all --check
+      - name: Contrôler les outils natifs et les méthodes RPC
+        run: |
+          cargo fmt --manifest-path tools/Cargo.toml --check
+          cargo clippy --locked --manifest-path tools/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path tools/Cargo.toml
+          ./tools/check coverage --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked --no-default-features --features apple-shell
@@ -57,10 +63,11 @@ jobs:
           cargo test --locked --manifest-path native/Cargo.toml
           ./tools/native.sh simulator
           ./tools/native.sh device
+          ./tools/check test-rtc
           ./tools/apple-check.sh
       - name: Exercer les canaux du relais en boucle locale
         run: |
           (cd ../penelope && cargo build --locked -p penelope-cli -p penelope-companion --features penelope-companion/host)
-          python3 tools/voice-test/check.py
+          ./tools/check voice
           ./tools/relay-test/check.sh
           ./tools/settings-test/check.sh

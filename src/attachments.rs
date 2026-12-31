@@ -36,7 +36,7 @@ pub fn submit(mut s: Store) {
         match Draft::begin(&mut state.attachment, &state.workspace) {
             Ok(Some(tx)) => tx,
             Ok(None) => {
-                state.send(false);
+                state.send();
                 return;
             }
             Err(e) => {

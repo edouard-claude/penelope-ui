@@ -72,15 +72,21 @@ final class MacBridge {
       failure("Moteur absent")
       return
     }
-    let settings = URL.applicationSupportDirectory.appending(path:"PenelopeSync/worker.env")
-    if ProcessInfo.processInfo.environment["PENELOPE_HOME"] == nil,
-       FileManager.default.fileExists(atPath: settings.path), let engine = proc.executableURL {
-      proc.executableURL = URL(fileURLWithPath: "/bin/sh")
-      proc.arguments = ["-c", #"set -ea; . "$1"; exec "$2" voice --stdio --session sync:ui-main"#,
-                        "penelope-voice", settings.path, engine.path]
-    } else {
-      proc.arguments = ["voice", "--stdio"]
+    guard let home = ProcessInfo.processInfo.environment["PENELOPE_V2_HOME"],
+      home.hasPrefix("/"), FileManager.default.fileExists(atPath: home + "/.penelope-v2")
+    else {
+      failure("Profil local V2 indisponible")
+      return
     }
+    proc.arguments = ["--home", home, "voice", "--stdio", "--duplex"]
+    var environment = ProcessInfo.processInfo.environment
+    if environment["PENELOPE_HOME"] == home { environment.removeValue(forKey: "PENELOPE_HOME") }
+    environment["PENELOPE_SECRETS"] = "file"
+    if home.hasSuffix("/.penelope-v2-local") {
+      environment["PENELOPE_MASTER_KEY_FILE"] = URL(fileURLWithPath: home)
+        .deletingLastPathComponent().appending(path: ".local/penelope-v2/master").path
+    }
+    proc.environment = environment
     proc.standardInput = mic
     proc.standardOutput = events
     proc.standardError = FileHandle.nullDevice

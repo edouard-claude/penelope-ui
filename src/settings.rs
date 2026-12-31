@@ -255,7 +255,7 @@ fn List() -> Element {
                 if rows(d).is_empty(){p{"Aucune consommation."}}
                 for item in rows(d){div{class:"entry row",span{class:"grow",{string(&item["label"])}}small{{format!("{} appels · {} tokens",item["calls"],crate::metrics::tokens(&item["tokens"]))}} strong{{format!("{:.4} $",item["costUsd"].as_f64().unwrap_or_default())}}}}
             },
-            _=>rsx!{for k in ["version","uptime_s","config_generation","sessions_active","runs_active"]{Info{label:k,value:d[k].clone()}}},
+            _=>rsx!{for k in ["version","uptime_s","config_generation","sessions_active"]{Info{label:k,value:d[k].clone()}}},
         }
     }
 }
@@ -269,7 +269,6 @@ fn Info(label: &'static str, value: Value) -> Element {
         "uptime_s" => "Durée de fonctionnement",
         "config_generation" => "Révision de la configuration",
         "sessions_active" => "Sessions actives",
-        "runs_active" => "Exécutions en cours",
         _ => label,
     };
     rsx! {div{class:"entry",small{"{title}"} div{if label=="uptime_s" && let Some(seconds)=value.as_u64(){{crate::metrics::duration(seconds.saturating_mul(1000))}}else{crate::tools::Results{value}}}}}

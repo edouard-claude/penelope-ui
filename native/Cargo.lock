@@ -369,14 +369,14 @@ dependencies = [
 
 [[package]]
 name = "penelope-commands"
-version = "1.0.157"
+version = "1.0.159"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "penelope-companion"
-version = "1.0.157"
+version = "1.0.159"
 dependencies = [
  "base64",
  "penelope-commands",

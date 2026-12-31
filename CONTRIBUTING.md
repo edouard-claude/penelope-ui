@@ -33,7 +33,7 @@ Installer les sources compatibles du moteur dans `../penelope`. Après une modif
 
 ```sh
 (cd ../penelope && cargo test --locked -p penelope-telegram commands::)
-python3 tools/coverage.py
+./tools/check coverage
 git diff -- docs/moteur.md
 ```
 
@@ -58,3 +58,11 @@ rustup target add --toolchain 1.98 aarch64-apple-ios aarch64-apple-ios-sim
 Les scripts `ios.sh`, `device.sh` et `voice.sh` construisent le pont pour leur propre cible. Pour une compilation directe dans Xcode, relancer `tools/native.sh` pour la destination choisie après chaque modification du contrat ou du cœur. Les liaisons Swift, l’en-tête C et les archives statiques sont générés dans `target/native/`. Ne pas les versionner. La version du générateur est celle de la bibliothèque UniFFI verrouillée par `native/Cargo.lock`.
 
 Pour une livraison coordonnée, publier le cœur avant la mise à jour de la référence du moteur dans la CI du client. Le retour arrière nécessite une paire de révisions compatibles.
+
+Les outils de développement Rust restent dans `tools/Cargo.toml`, hors des
+applications distribuées. Utiliser `./tools/check coverage --check` pour
+contrôler le registre du cœur voisin, `./tools/check test-rtc` pour la
+reconstruction concurrente et le rejet d’un ZIP altéré, puis
+`./tools/check voice` avec le CLI local compilé. Ces essais n’ouvrent pas le
+microphone. Le simulateur, les plist et les droits de signature sont préparés
+par le même outil. Le cache ne dispense jamais de vérifier l’empreinte.

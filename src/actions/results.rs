@@ -35,7 +35,7 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
         }
         "status" => rsx! {
             strong{"Mac · Pénélope "{v["version"].as_str().unwrap_or_default()}}
-            for (label,field) in [("Sessions actives","sessions_active"),("Exécutions","runs_active"),("En attente d’approbation","approvals_pending"),("Tours en attente","turns_queued"),("Serveurs MCP prêts","mcp_ready")]{
+            for (label,field) in [("Sessions actives","sessions_active"),("En attente d’approbation","approvals_pending"),("Tours en attente","turns_queued"),("Serveurs MCP prêts","mcp_ready")]{
                 if v[field].is_number(){div{class:"fact",span{"{label}"}strong{{number(&v[field])}}}}
             }
             if v["spent_today_usd"].is_number(){div{class:"fact","Aujourd’hui" strong{{usd(&v["spent_today_usd"])}}}}
@@ -55,9 +55,7 @@ pub(super) fn render(key: &str, v: &Value) -> Element {
         "mode" => {
             rsx! {strong{{v["label"].as_str().or(v["mode"].as_str()).unwrap_or("Mode par défaut")}}}
         }
-        "projet" => {
-            rsx! {strong{{v["project"].as_str().filter(|s|!s.is_empty()).unwrap_or("Aucun projet associé")}}}
-        }
+        "projet" => rsx! {personal::Memory{data:v.clone()}},
         "quiet" if !v["quiet_hours"].is_object() && !v["quiet_hours"].is_array() => {
             rsx! {div{"Heures silencieuses · "{v["quiet_hours"].as_str().filter(|s|!s.is_empty()).unwrap_or("désactivées")}}}
         }

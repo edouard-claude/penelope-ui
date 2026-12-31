@@ -10,6 +10,7 @@ use penelope_companion::actions::{
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
+mod personal;
 mod results;
 
 const CLIENT: Client = if cfg!(feature = "apple-shell") {
@@ -28,12 +29,24 @@ fn open_linked(a: &mut State, v: &Value) {
         a.thread(i);
     }
 }
+fn retired(key: &str) -> bool {
+    matches!(key, "wf" | "workflows" | "run" | "runs" | "resume")
+}
 pub fn select(a: &mut State, name: &str, arg: &str) {
     a.drawer = 0;
     a.query = None;
     a.modal = None;
     a.command = None;
     a.error.clear();
+    if retired(name) {
+        a.error = "Historique V1 · lecture seule".into();
+        return;
+    }
+    if name == "mission" && arg == "stop" && a.tracking.current(&a.threads[a.ti].session).is_none()
+    {
+        a.error = "Actualise la mission du fil avant de l’arrêter.".into();
+        return;
+    }
     let selection = a.select_command(CLIENT, name, arg);
     if let Some(i) = selection.focus {
         a.thread(i);
@@ -93,7 +106,7 @@ pub fn intercept(a: &mut State, line: &str) -> bool {
 #[component]
 pub fn Choices(query: String) -> Element {
     let mut s = store();
-    let all = use_hook(entries);
+    let all = use_hook(|| entries().into_iter().collect::<Vec<_>>());
     let needle = query.trim_start_matches('/').trim();
     let mut hits = all
         .iter()
@@ -232,6 +245,7 @@ pub fn Action(spec: String) -> Element {
     let command = key.to_owned();
     let argument = arg.to_string();
     let session = thread.session.clone();
+    let stop_id = use_hook(|| a.tracking.current(&session).map(|m| m.id.clone()));
     let mut output = use_signal(|| None::<Result<Value, &'static str>>);
     let mut busy = use_signal(|| false);
     let mut purge = use_signal(String::new);
@@ -245,13 +259,13 @@ pub fn Action(spec: String) -> Element {
         "upgrade" if arg == "rollback" => "Restaurer la version précédente et redémarrer le moteur",
         "upgrade" => "Installer la mise à jour et redémarrer le moteur",
         "mode" => "Changer les autorisations du fil",
-        "run" => "Lancer le workflow",
-        "resume" => "Reprendre le workflow",
         "mission" if arg == "stop" => "Arrêter la mission",
         "mission" => "Lancer la mission avec sa commande de vérification",
         "budget" => "Modifier le plafond en dollars",
         "skill" => "Restaurer la version précédente de la skill",
-        "projet" => "Modifier le projet du fil",
+        "projet" if arg.starts_with(":oublier ") => "Oublier le souvenir et ses dérivés",
+        "projet" if arg.starts_with(":corriger ") => "Enregistrer une correction",
+        "projet" => "Confirmer le changement de projet ou de mémoire",
         "quiet" => "Changer les heures silencieuses",
         "dream" => "Consolider la mémoire du Mac",
         _ => "Confirmer l’action",
@@ -265,12 +279,14 @@ pub fn Action(spec: String) -> Element {
         if !controls(&a){p{"{OFFLINE}"}}
         else if let Some(reply)=&*output.read(){
             match reply{
+                Ok(v) if key=="projet"=>rsx!{personal::Memory{data:v.clone()}},
                 Ok(v) if key=="compact"=>rsx!{p{{v["text"].as_str().unwrap_or("Demande traitée par le Mac.")}}},
                 Ok(v)=>rsx!{tools::Results{value:v.clone()}},
                 Err(e)=>rsx!{p{class:"warn","{e}"}},
             }
         }else{
             small{"Mac · "{thread.name.clone()}}
+            if key=="mission" && arg=="stop" { small{{stop_id.clone().unwrap_or_default()}} }
             if key=="compact"{p{"Pénélope résumera les anciens échanges pour libérer du contexte. Les messages resteront visibles dans le fil."}}
             if !arg.is_empty(){div{class:"message","{arg}"}}
             if matches!(key,"close"|"purge"|"rewind"){p{class:"warn","Le journal partagé conserve les échanges."}}
@@ -279,7 +295,11 @@ pub fn Action(spec: String) -> Element {
                 button{disabled:busy(),onclick:move |_|s.write().modal=None,"Annuler"}
                 button{class:"primary",disabled:busy()||!commands::proof_valid(key,&purge()),onclick:move |_|{
                     if busy(){return}
-                    let Some(packet)=commands::confirmed(&command,&argument,&session,&purge()) else{return};busy.set(true);
+                    let Some(mut packet)=commands::confirmed(&command,&argument,&session,&purge()) else{return};busy.set(true);
+                    if command=="mission" && argument=="stop" {
+                        let Some(id)=stop_id.clone() else { busy.set(false);return };
+                        packet["mission_id"]=Value::String(id);
+                    }
                     let fork=command=="fork";
                     let action=command.clone();
                     let thread_id=session.clone();
@@ -287,6 +307,7 @@ pub fn Action(spec: String) -> Element {
                     spawn(async move{
                         let reply=call(packet).await;
                         if fork && let Ok(v)=&reply {open_linked(&mut s.write(),v);return}
+                        if action=="mission" {s.write().tracking.invalidate(&thread_id);}
                         if action=="compact" && let Ok(v)=&reply{s.write().record_context(&thread_id,last,&action,v);}
                         output.set(Some(reply));busy.set(false);
                     });
@@ -300,8 +321,14 @@ pub(super) async fn call(params: Value) -> Result<Value, &'static str> {
     return settings::rpc::call("ui.command", params).await;
     #[cfg(not(any(feature = "apple-shell", all(feature = "desktop", unix))))]
     {
-        let _ = params;
-        Err("Moteur indisponible sur le Web")
+        let result =
+            live::exchange(serde_json::json!({"admin":{"method":"ui.command","params":params}}))
+                .await
+                .ok_or("Moteur local indisponible")?;
+        result
+            .get("result")
+            .cloned()
+            .ok_or("Action indisponible sur le Web local")
     }
 }
 
@@ -312,7 +339,7 @@ mod tests {
     fn slash_commands_never_enter_chat() {
         let mut state = State::new();
         let all = entries();
-        assert_eq!(all.len(), 53);
+        assert_eq!(all.len(), 49);
         for item in all {
             let name = &item[0];
             let sample = item[3].split_once(' ').map_or("", |(_, arg)| arg);
@@ -324,6 +351,12 @@ mod tests {
             }
             assert!(intercept(&mut state, &format!("/{name}")));
             assert!(state.link.queue.is_empty());
+        }
+        for old in ["/run review", "/wf", "/workflows", "/resume r", "/runs"] {
+            assert!(intercept(&mut state, old));
+            assert!(
+                state.modal.is_none() && state.command.is_none() && state.link.queue.is_empty()
+            );
         }
         assert!(intercept(&mut state, "/secret service dummy"));
         assert_eq!(state.command.as_ref().unwrap().input, "");
@@ -337,7 +370,7 @@ mod tests {
         for line in ["/contexte", "/CONTEXT ", "/Contexte"] {
             let ti = state.ti;
             state.threads[ti].draft = line.into();
-            state.send(false);
+            state.send();
             assert_eq!(state.command.as_ref().unwrap().key, "context");
             assert!(state.query.is_none() && state.modal.is_none());
         }
@@ -364,7 +397,7 @@ mod tests {
 pub fn Suggestions() -> Element {
     let mut s = store();
     let a = s.read();
-    let all = use_hook(entries);
+    let all = use_hook(|| entries().into_iter().collect::<Vec<_>>());
     let Some(key) = prefix(&a.threads[a.ti].draft) else {
         return rsx! {};
     };
@@ -394,7 +427,7 @@ fn title_is_bound_to_the_original_thread_and_survives_refresh() {
         false,
     );
     a.threads[0].draft = "/title  Voyage au Japon ".into();
-    a.send(false);
+    a.send();
     assert!(a.modal.is_none());
     let req = a.command.take().unwrap();
     assert_eq!(req.input, "Voyage au Japon");
@@ -434,7 +467,6 @@ fn slash_read_write_and_missing_arguments() {
         ("mode", "auto"),
         ("budget", "session 5"),
         ("upgrade", "install"),
-        ("run", "review"),
         ("mission", "stop"),
         ("dream", ""),
         ("skill", "rollback revue"),
@@ -455,7 +487,7 @@ fn title_without_control_does_not_issue_a_mac_command() {
     let mut a = State::new();
     a.receive(json!({"seq":1,"routing":1,"turns":[]}), false);
     a.threads[0].draft = "/title Voyage".into();
-    a.send(false);
+    a.send();
     assert!(a.command.is_none());
     assert_eq!(a.threads[0].name, "Voyage");
     assert_eq!(a.link.queue.len(), 1);

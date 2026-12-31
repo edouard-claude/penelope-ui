@@ -1,6 +1,6 @@
 # Correspondance entre le moteur et l’interface
 
-Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiquent où chercher chaque fonction. Elles ne garantissent ni la couverture de chaque paramètre ni un test sur appareil. Les contrôles distants exigent un Mac associé, joignable et autorisé.
+Inventaire statique produit par `./tools/check coverage`. Les entrées indiquent où chercher chaque fonction. Elles ne garantissent ni la couverture de chaque paramètre ni un test sur appareil. Les contrôles distants exigent un Mac associé, joignable et autorisé.
 
 | Méthode | Accès |
 | --- | --- |
@@ -9,6 +9,7 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `shutdown` | Moteur › Arrêter le moteur (desktop) |
 | `restart` | Commande /restart |
 | `paths` | Moteur › Emplacements du Mac (desktop) |
+| `chat.voice` | État local et reçus du dialogue vocal sur le Mac |
 | `chat.send` | Chat via la sync et le CLI du Mac |
 | `chat.stream` | Flux du CLI. Le chat partagé affiche les états puis la réponse. |
 | `chat.stop` | Conversation › Arrêter les traitements du fil |
@@ -17,8 +18,8 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `hooks.test` | Hooks › Exécuter un test du hook (desktop) |
 | `hooks.edit` | Réglages › Hooks |
 | `mission.start` | Commande /mission |
-| `mission.status` | Commande /mission ou contexte du fil |
-| `mission.stop` | Commande /mission stop |
+| `mission.status` | Missions, conversation sélectionnée ou /mission |
+| `mission.stop` | Missions ou /mission stop avec confirmation de l’identifiant |
 | `session.list` | Moteur › Sessions du Mac |
 | `session.new` | Création différée par la sync au premier envoi |
 | `session.switch` | Conversation › Utiliser ce fil dans le terminal |
@@ -64,18 +65,8 @@ Inventaire statique produit par `python3 tools/coverage.py`. Les entrées indiqu
 | `skill.rollback` | Skills ou /skill rollback |
 | `skill.reload` | Réglages › Skills |
 | `skill.install` | Skills › Installer une skill (desktop) |
-| `wf.list` | Workflows › Workflows du Mac |
-| `wf.show` | Workflows › Définition du workflow |
-| `wf.validate` | Workflows › Valider le workflow du Mac |
-| `wf.run` | Workflows › Lancer ou /run |
-| `wf.runs` | Workflows › Exécutions du Mac |
-| `wf.trace` | Workflows › Suivi de l’exécution |
-| `wf.control` | Workflows › Pause, reprise, décision et arrêt |
-| `wf.worktrees` | Workflows › Espaces de travail Git |
-| `wf.plan.show` | Conversation › Plan de travail du fil |
-| `wf.plan.go` | Conversation › Plan de travail du fil › Lancer ce plan |
 | `schedule.list` | Automatisations › Planifications du Mac |
-| `schedule.add` | Automatisations › Planifier un workflow |
+| `schedule.add` | Automatisations › Planifier une notification |
 | `schedule.rm` | Automatisations › Supprimer la planification |
 | `schedule.pause` | Automatisations › Mettre en pause |
 | `schedule.resume` | Automatisations › Reprendre la planification |

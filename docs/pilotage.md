@@ -22,7 +22,7 @@ Sur le Mac, l’autorisation de pilotage expire à l’arrêt de l’accès. Le 
 
 La recherche et la saisie de / dans le chat donnent accès au catalogue. Les commandes sont interceptées avant la file de chat. Le pont du Mac traduit une liste fermée d’actions en RPC. Les paramètres de session ciblent le fil partagé déjà connu du Mac. Le mode vocal et les réglages distants partagent la liaison et restent exclusifs.
 
-Le catalogue des commandes provient directement de la bibliothèque Rust `penelope-commands` du moteur. Chaque client interroge directement `https://openrouter.ai/api/v1/models` sans clé ni contenu du fil. Il conserve les modèles texte compatibles et leurs tarifs par million de tokens dans un cache local de l’application. Le catalogue est actualisé au bout d’une heure pendant l’utilisation, ou sur demande dans le sélecteur. Après un échec, le dernier catalogue valide reste accessible et une nouvelle tentative intervient après cinq minutes. Les prix de l’API publique OpenRouter sont indicatifs. La présence d’un modèle dans ce catalogue ne garantit pas son accès pour un compte donné.
+Le sélecteur consulte le dernier instantané du Mac. Seule la commande « Actualiser les modèles OpenRouter » déclenche un GET public, sans conversation. Les tarifs périmés bloquent les exports. Le navigateur autonome ne contacte jamais OpenRouter.
 
 Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Un nom inconnu reste modifiable. Les alias français comme `/contexte`, `/statut` et `/titre` suivent les mêmes règles que leurs commandes d’origine.
 
@@ -46,8 +46,7 @@ Sur le Mac, dans **Accès iPhone**, coche **Autoriser les consultations** pour l
 | `/accueil`, `/help` | Ouvrir le parcours de personnalisation ou le catalogue de commandes. |
 | `/mcp`, `/p`, `/logs` | Gérer les serveurs, préparer un prompt MCP avant envoi ou consulter les journaux d’un serveur avec `/logs mcp nom`. Sans serveur, `/logs` ouvre la rubrique Moteur. |
 | `/skills`, `/skill` | Ouvrir la liste, afficher une skill par son nom ou confirmer sa restauration avec `/skill rollback nom`. |
-| `/wf`, `/runs`, `/schedules` | Ouvrir les workflows, les missions ou les automatisations. |
-| `/run`, `/resume` | Confirmer le lancement d’un workflow avec ses paramètres ou la reprise d’une exécution. |
+| `/schedules` | Consulter les automatisations. |
 | `/approvals`, `/policies` | Examiner les décisions en attente ou lire les règles d’autorisation. |
 | `/status`, `/doctor`, `/config` | Consulter l’état, le diagnostic ou les réglages. |
 | `/restart`, `/upgrade` | Confirmer le redémarrage ou vérifier la version. Les options `install` et `rollback` demandent confirmation et peuvent redémarrer le moteur. |

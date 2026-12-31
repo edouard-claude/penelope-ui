@@ -37,10 +37,7 @@ extension Duplex {
     link.input = { [weak self] data in self?.receive(data) }
     link.down = { [weak self] in
       guard let self else { return }
-      self.cut()
-      self.packets = Packets()
-      self.status = "Reconnexion…"
-      self.limitReconnect()
+      self.stop("Liaison perdue · reconnecte-toi pour réactiver le micro")
     }
     limitReconnect()
   }

@@ -13,7 +13,7 @@
  .phonenav{display:flex;position:fixed;bottom:0;width:100%;height:var(--bottom);background:var(--bar);border-top:1px solid var(--line);padding:4px 5px env(safe-area-inset-bottom)}
  .phonenav button{flex:1;flex-direction:column;justify-content:center;font-size:11px;gap:4px;padding:2px;color:var(--mut);font-weight:500}
  .phonenav .selected{color:var(--accent)}
- #shell button:where(:not(.port,.wiretag,.node)){min-height:var(--touch);min-width:var(--touch);justify-content:center;touch-action:manipulation}
+ #shell button{min-height:var(--touch);min-width:var(--touch);justify-content:center;touch-action:manipulation}
  #shell button.pick,#shell button.wide,#shell aside .side button,#shell aside .phone-settings{justify-content:flex-start;text-align:left}
  #shell aside .side button>.ico,#shell aside .phone-settings>.ico{width:18px;flex:none}
  #shell article .ins button.wide{justify-content:flex-start;text-align:left;gap:11px}
@@ -40,7 +40,6 @@
  #shell .tabs b{font-size:17px}
  #shell .ins .field,#shell input,#shell textarea,#shell select,#shell .composer select{font-size:16px;line-height:1.45}
  .dashboard .wrap.conversation{padding:20px 17px 40px;font-size:15px}
- #shell .visual .wrap,#shell.visual .conversation.wrap{padding:0}
  #shell .conversation h1{font-size:29px;letter-spacing:-.9px;margin-bottom:6px}
  #shell .conversation h1+small{display:none}
  #shell .conversation>.row:first-child{justify-content:space-between;align-items:center}
@@ -48,26 +47,6 @@
  #shell .askwf textarea{height:calc(6 * 1.45em);margin:10px 0;display:block;line-height:1.45}
  .askwf .row:first-child small{display:none}
  #shell .askwf button{padding:8px 11px;font-size:14px}
- .wf-title{font-size:13px;letter-spacing:0}
- #shell .flowrow{padding:9px 0 9px 7px;gap:0}
- #shell .flowrow .pick{gap:10px;flex-wrap:nowrap;padding:4px}
- #shell .flowrow .pick .grow{min-width:0}
- #shell .flowrow .pick b{font-size:15px;font-weight:570}
- #shell .flowrow .pick small{font-size:13px}
- #shell .flowrow .token{display:none}
- #shell .flowrow .tile{width:35px;height:35px;border-radius:10px}
- .flowrow>button:not(.pick){padding:4px}
- .flowrow>button:not(.pick) svg{width:18px;height:18px}
- .visual .wfbar{gap:1px;padding:5px 8px;border-bottom:1px solid var(--line);flex-wrap:nowrap}
- .visual .wfbar .field{width:0;min-width:0;flex:1;padding:6px 8px;max-width:unset}
- .visual .wfbar>.ico,.visual .wfbar .crumb,.visual .wfbar button[title="Retour au chat"]{display:none}
- #shell .wfbar button{font-size:13px;gap:4px;padding:6px 8px}
- #shell .wfbar .token{display:none}
- #shell .surface #plane{scale:1}
- .visual .surface .floatbar{left:50%;bottom:8px;transform:translateX(-50%);border-radius:25px;padding:1px 6px;max-width:98%}
- #shell .surface .port:before,#shell .surface .wiretag:before{content:"";position:absolute;inset:-14px;border-radius:50%}
- #shell .surface .node{touch-action:none}
- #shell .surface .wiretag{font-size:13px}
  #shell #hint{display:flex;padding:7px 12px;font-size:12px;line-height:1.4;min-height:44px;flex-wrap:wrap;gap:5px}
  #shell #hint button{font-size:14px}
  #shell #hint .grow{min-width:110px;white-space:normal}

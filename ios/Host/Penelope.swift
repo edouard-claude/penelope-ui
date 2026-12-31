@@ -17,11 +17,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     center.setNotificationCategories([
       UNNotificationCategory(identifier: "MISSION", actions: [review], intentIdentifiers: [])
     ])
-    #if !targetEnvironment(simulator)
-      if UserDefaults.standard.bool(forKey: "alerts") {
-        application.registerForRemoteNotifications()
-      }
-    #endif
     return true
   }
   func application(
@@ -59,8 +54,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
       await MainActor.run { Companion.shared.navigate("thread:\(thread)") }
       return
     }
-    let id = response.notification.request.content.userInfo["run"] as? Int
-    await MainActor.run { Companion.shared.navigate(id.map { "run:\($0)" } ?? "inbox") }
+    let id = response.notification.request.content.userInfo["mission"] as? String
+    await MainActor.run { Companion.shared.navigate(id.map { "mission:\($0)" } ?? "inbox") }
   }
 }
 struct OpenMissions: AppIntent {
@@ -126,13 +121,6 @@ private struct Welcome: View {
     }
   }
 }
-struct Share: UIViewControllerRepresentable {
-  let file: URL
-  func makeUIViewController(context: Context) -> UIActivityViewController {
-    UIActivityViewController(activityItems: [file], applicationActivities: nil)
-  }
-  func updateUIViewController(_ view: UIActivityViewController, context: Context) {}
-}
 struct Preferences: View {
   @ObservedObject var host: Companion
   let voiceActive: Bool
@@ -164,7 +152,7 @@ struct Preferences: View {
           )
           .disabled(!ActivityAuthorizationInfo().areActivitiesEnabled)
           if host.track {
-            Text("Activités en cours : \(Activity<RunAttributes>.activities.count + Activity<ChatAttributes>.activities.count)")
+            Text("Activités en cours : \(Activity<MissionAttributes>.activities.count + Activity<ChatAttributes>.activities.count)")
               .accessibilityIdentifier("live-count")
           }
           if host.alerts {
@@ -273,13 +261,8 @@ struct MobileRoot: View {
     }.background(Color(red: 0.098, green: 0.102, blue: 0.118).ignoresSafeArea())
       .ignoresSafeArea(.keyboard, edges: .bottom)
       .preferredColorScheme(.dark)
-      .sheet(isPresented: $host.showVoice) { VoiceSheet(voice: voice) }
+      .sheet(isPresented: $host.showVoice) { VoiceSheet(voice: voice).onAppear { if !voice.active { voice.thread = host.voiceThread } } }
       .sheet(isPresented: $host.preferences) { Preferences(host: host,voiceActive:voice.active) }
-      .sheet(
-        isPresented: Binding(get: { host.sharing != nil }, set: { if !$0 { host.sharing = nil } })
-      ) {
-        if let url = host.sharing { Share(file: url) }
-      }
       .alert(
         "Pénélope",
         isPresented: Binding(get: { host.error != nil }, set: { if !$0 { host.error = nil } })
@@ -310,7 +293,7 @@ struct PenelopeApp: App {
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
   var body: some Scene {
     WindowGroup { MobileRoot(host: Companion.shared) }
-      .backgroundTask(.appRefresh("app.penelope.companion.refresh")) {
+      .backgroundTask(.appRefresh("app.penelope.v2.companion.refresh")) {
         await Companion.shared.refreshChat()
         await Companion.shared.reconcile()
       }

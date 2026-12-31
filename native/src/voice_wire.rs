@@ -7,6 +7,16 @@ pub enum VoiceEvent {
     Denied,
     Unavailable,
     Ready,
+    Select,
+    Session { text: String },
+    Rate { percent: u16 },
+    Generation { id: u64 },
+    Partial { text: String },
+    Transcript { text: String },
+    Answer { text: String },
+    Generating,
+    Token,
+    Fallback,
     Speech,
     Thinking,
     Play { wav: Vec<u8> },
@@ -21,6 +31,16 @@ impl From<Event> for VoiceEvent {
             Event::Denied => Self::Denied,
             Event::Unavailable => Self::Unavailable,
             Event::Ready => Self::Ready,
+            Event::Select => Self::Select,
+            Event::Session(text) => Self::Session { text },
+            Event::Rate(percent) => Self::Rate { percent },
+            Event::Generation(id) => Self::Generation { id },
+            Event::Partial(text) => Self::Partial { text },
+            Event::Final(text) => Self::Transcript { text },
+            Event::Answer(text) => Self::Answer { text },
+            Event::Generating => Self::Generating,
+            Event::Token => Self::Token,
+            Event::Fallback => Self::Fallback,
             Event::Speech => Self::Speech,
             Event::Thinking => Self::Thinking,
             Event::Play(wav) => Self::Play { wav },
@@ -49,6 +69,12 @@ impl VoicePackets {
     pub fn feed(&self, chunk: Vec<u8>) -> Option<Vec<VoiceEvent>> {
         let batch = self.decoder.lock().ok()?.feed(&chunk).ok()?;
         Some(batch.into_iter().map(VoiceEvent::from).collect())
+    }
+
+    pub fn cut(&self) {
+        if let Ok(mut decoder) = self.decoder.lock() {
+            decoder.cut()
+        }
     }
 
     pub fn finished(&self) -> Option<Vec<u8>> {

@@ -11,14 +11,14 @@ struct PenelopeActivity: WidgetBundle {
 }
 struct MissionWidget: Widget {
   var body: some WidgetConfiguration {
-    ActivityConfiguration(for: RunAttributes.self) { context in
+    ActivityConfiguration(for: MissionAttributes.self) { context in
       let mission = context.state
       HStack(spacing: 14) {
         Image(systemName: mission.icon).font(.title).foregroundStyle(.purple)
         VStack(alignment: .leading, spacing: 5) {
           Text("Pénélope").font(.caption).foregroundStyle(.secondary)
           Text(context.isStale ? "Actualisation requise" : mission.title).font(.headline)
-          Text("Mission \(mission.id + 1) · Étapes exécutées : \(mission.count)").font(.caption)
+          Text("Tours effectués · \(mission.count)").font(.caption)
         }
         Spacer()
         Image(systemName: "chevron.right").accessibilityHidden(true)
@@ -27,7 +27,7 @@ struct MissionWidget: Widget {
       let mission = context.state
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) { Label("Pénélope", systemImage: mission.icon) }
-        DynamicIslandExpandedRegion(.trailing) { Text("#\(mission.id + 1)") }
+        DynamicIslandExpandedRegion(.trailing) { Text("\(mission.count) tours") }
         DynamicIslandExpandedRegion(.bottom) {
           Text(context.isStale ? "Actualisation requise" : mission.title).font(.headline)
         }
@@ -55,7 +55,7 @@ struct ChatWidget: Widget {
         }
         Spacer()
         Image(systemName: "chevron.right").foregroundStyle(.secondary)
-      }.padding().widgetURL(URL(string: "penelope://chat/\(context.attributes.thread)"))
+      }.padding().widgetURL(URL(string: "penelope-v2://chat/\(context.attributes.thread)"))
     } dynamicIsland: { context in
       let icon = context.isStale ? "clock" : context.state.icon
       let label = context.isStale ? "Ouvrir pour actualiser" : context.state.label
@@ -68,7 +68,7 @@ struct ChatWidget: Widget {
         if !context.isStale && context.state == .thinking { ProgressView().controlSize(.mini) }
       } minimal: {
         Image(systemName: icon).accessibilityLabel(label)
-      }.widgetURL(URL(string: "penelope://chat/\(context.attributes.thread)"))
+      }.widgetURL(URL(string: "penelope-v2://chat/\(context.attributes.thread)"))
     }
   }
 }

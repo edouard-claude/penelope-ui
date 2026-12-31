@@ -14,4 +14,4 @@ xcodebuild -quiet -project ios/Penelope.xcodeproj -scheme Penelope -configuratio
   -destination "platform=iOS,id=$DEVICE_ID" -derivedDataPath "$PWD/target/device" \
   DEVELOPMENT_TEAM="$TEAM_ID" -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 xcrun devicectl device install app --device "$DEVICE_ID" target/device/Build/Products/Release-iphoneos/Penelope.app
-xcrun devicectl device process launch --device "$DEVICE_ID" app.penelope.companion
+xcrun devicectl device process launch --device "$DEVICE_ID" app.penelope.v2.companion

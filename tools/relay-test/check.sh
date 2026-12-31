@@ -14,7 +14,7 @@ trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 sleep 1
 kill -0 "$pid"
 if [ "${RELAY_ONLY:-0}" != 1 ]; then
-  WEBRTC_TEST=1 python3 tools/voice-test/check.py
-  LEGACY_PAIR=1 WEBRTC_TEST=1 python3 tools/voice-test/check.py
+  WEBRTC_TEST=1 ./tools/check voice
+  LEGACY_PAIR=1 WEBRTC_TEST=1 ./tools/check voice
 fi
-TURN_ONLY=1 WEBRTC_TEST=1 python3 tools/voice-test/check.py
+TURN_ONLY=1 WEBRTC_TEST=1 ./tools/check voice

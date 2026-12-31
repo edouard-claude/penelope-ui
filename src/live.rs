@@ -12,40 +12,13 @@ impl State {
             self.save_metadata()
         }
     }
-    pub fn fallback(&mut self, model: Option<String>) {
-        self.workspace.fallback(model);
-        self.modal = None;
-    }
 }
 #[cfg(feature = "desktop")]
 async fn exchange(input: Value) -> Option<Value> {
-    tokio::task::spawn_blocking(move || {
-        use std::{
-            io::Write,
-            process::{Command, Stdio},
-        };
-        let path = std::path::PathBuf::from(std::env::var_os("HOME")?)
-            .join("Library/Application Support/PenelopeSync/mac.sh");
-        let mut child = Command::new(path)
-            .arg("surface")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .ok()?;
-        child
-            .stdin
-            .take()?
-            .write_all(input.to_string().as_bytes())
-            .ok()?;
-        let out = child.wait_with_output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        serde_json::from_slice(&out.stdout).ok()
-    })
-    .await
-    .ok()
-    .flatten()
+    tokio::task::spawn_blocking(move || penelope_companion::settings::rpc::surface_v2(&input))
+        .await
+        .ok()
+        .flatten()
 }
 #[cfg(feature = "apple-shell")]
 async fn exchange(input: Value) -> Option<Value> {
@@ -64,8 +37,19 @@ async fn exchange(input: Value) -> Option<Value> {
     bridge.recv().await.ok()
 }
 #[cfg(not(any(feature = "desktop", feature = "apple-shell")))]
-async fn exchange(_: Value) -> Option<Value> {
-    None
+pub(super) async fn exchange(input: Value) -> Option<Value> {
+    let mut pipe = document::eval(
+        r#"
+      const body = await dioxus.recv();
+      try {
+        const r = await fetch('/surface', {method:'POST', headers:{'X-Penelope':'v2'},
+          body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+        dioxus.send(r.ok ? await r.json() : null);
+      } catch {dioxus.send(null)}
+    "#,
+    );
+    pipe.send(input).ok()?;
+    pipe.recv().await.ok()
 }
 
 pub fn use_live(mut s: Store) {
@@ -112,25 +96,26 @@ pub fn Badge() -> Element {
 }
 
 #[component]
-pub fn Activity(rules: bool) -> Element {
+pub fn Activity() -> Element {
     let s = store();
     let a = s.read();
     let data = a.runtime("snapshot");
-    let key = if rules { "rules" } else { "runs" };
+    let key = "rules";
     let items = data[key].as_array().cloned().unwrap_or_default();
     rsx! {
         section{class:"real-list",
             div{class:"row",b{"Sur le Mac"}}
             if items.is_empty(){small{if data.is_null(){"En attente du Mac"}else{"Aucune activité partagée"}}}
             for row in items{
-                Job{row:row.clone(),rules}
+                Job{row:row.clone()}
             }
         }
     }
 }
 #[component]
-fn Job(row: Value, rules: bool) -> Element {
+fn Job(row: Value) -> Element {
     let mut s = store();
+    let mut pending = use_signal(|| None::<(String, bool)>);
     let state = row["state"].as_str().unwrap_or_default();
     let active = row["active"] == true;
     let label = match state {
@@ -153,17 +138,19 @@ fn Job(row: Value, rules: bool) -> Element {
     rsx! {
         div{class:"real-job",
             div{class:"row",b{class:"cut grow",{row["name"].as_str().unwrap_or_default()}} small{"{label}"}}
-            small{{row[if rules{"expr"}else{"label"}].as_str().unwrap_or_default()}}
+            small{{row["expr"].as_str().unwrap_or_default()}}
             div{class:"row",
-                if !rules{button{class:"outline",disabled:!actions::controls(&s.read()),onclick:move |_|execution::follow(s,id.clone()),"Suivre dans Workflows"}}
-                else {
+                if let Some(tool)=tools::TOOLS.iter().find(|t|t.method==if active {"schedule.pause"} else {"schedule.resume"}) {
                     button{class:"outline",disabled:!actions::controls(&s.read()),onclick:move |_| {
+                        if pending()!=Some((id.clone(),active)){pending.set(Some((id.clone(),active)));return}
+                        pending.set(None);
                         let id=id.clone();
                         spawn(async move {
-                            let result=actions::call(penelope_companion::execution::schedule(&id,!active)).await;
+                            let Some(packet)=tool.request("",&id,"",true) else{return};
+                            let result=actions::call(packet).await;
                             s.write().error=match result {Ok(_)=>"Planification modifiée sur le Mac.",Err(e)=>e}.into();
                         });
-                    },"{title}"}
+                    },if pending()==Some((row["id"].as_str().unwrap_or_default().into(),active)){"Confirmer · "}"{title}"}
             }}
         }
     }
@@ -177,11 +164,10 @@ fn received_draft_replaces_pending_once() {
     assert!(a.threads[0].posts[0].active);
     data["seq"] = json!(2);
     data["turns"][0]["result"] = json!({"host":"mac","state":"answered","artifact":{"kind":"workflow","name":"Analyse","steps":[{"name":"Lecture","prompt":"Analyser","next":0}]}});
-    let before = a.flows.len();
     a.receive(data.clone(), false);
     a.receive(data, false);
     assert!(!a.threads[0].posts[0].active);
-    assert_eq!(a.flows.len(), before + 1);
-    assert_eq!(a.threads[0].posts[0].flow, Some(before));
-    assert_eq!(a.flows[before].name, "Analyse");
+    assert_eq!(a.threads[0].posts.len(), 1);
+    assert!(a.threads[0].posts[0].flow.is_some());
+    assert!(a.link.queue.is_empty());
 }

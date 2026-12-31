@@ -22,12 +22,12 @@ private final class AccessDelegate: NSObject, NSApplicationDelegate, NSPopoverDe
       let logo = NSImage(contentsOf: url)
     {
       logo.size = NSSize(width: 19, height: 19)
-      logo.accessibilityDescription = "Pénélope · Accès iPhone"
+      logo.accessibilityDescription = "Pénélope V2 · Accès iPhone"
       item.button?.image = logo
     } else {
       item.button?.title = "P"
     }
-    item.button?.toolTip = "Pénélope · Accès iPhone"
+    item.button?.toolTip = "Pénélope V2 · Accès iPhone"
     item.button?.target = self
     item.button?.action = #selector(toggleMenu)
     panel.behavior = .transient
@@ -64,6 +64,11 @@ private final class AccessDelegate: NSObject, NSApplicationDelegate, NSPopoverDe
   private func showMenu() {
     guard let button = item?.button, !panel.isShown else { return }
     guard let screen = button.window?.screen ?? NSScreen.main else { return }
+    if !voice.active, let home = ProcessInfo.processInfo.environment["PENELOPE_V2_HOME"],
+      let thread = try? String(contentsOfFile: home + "/state/voice-thread", encoding: .utf8),
+      thread.hasPrefix("ui-"), thread.count <= 39 {
+      voice.thread = thread
+    }
     let height: CGFloat = voice.active || !voice.paired ? 560 : 350
     panel.contentSize = NSSize(width: 350, height: min(height, screen.visibleFrame.height - 48))
     NSApp.activate(ignoringOtherApps: true)
@@ -92,7 +97,7 @@ private struct AccessMenu: View {
   @State private var token = ""
   @State private var confirm = false
   static var resumeFile: URL {
-    URL.applicationSupportDirectory.appending(path: "PenelopeUI/resume-voice")
+    URL.applicationSupportDirectory.appending(path: "PenelopeV2UI/resume-voice")
   }
   private func resume(_ enabled: Bool) {
     if enabled {
@@ -117,6 +122,7 @@ private struct AccessMenu: View {
           Text("Pénélope").foregroundStyle(.secondary)
         }
         Text(voice.status).font(.callout).foregroundStyle(.secondary)
+        if voice.listening || voice.muted { VoiceControls(voice: voice) }
         Divider()
         let verification = voice.verification
         if !verification.isEmpty {
@@ -205,6 +211,7 @@ private struct AccessMenu: View {
             "Active la liaison pour gérer les autorisations de ton iPhone. Le dialogue vocal est facultatif."
           ).foregroundStyle(.secondary).multilineTextAlignment(.center)
           HStack {
+            Text("Fil · " + voice.thread).font(.caption)
             Button("Parler sur ce Mac") { voice.begin() }.buttonStyle(.borderedProminent)
             if voice.revoking {
               Button("Réessayer la révocation") { voice.revoke() }
@@ -216,7 +223,7 @@ private struct AccessMenu: View {
             } else {
               Button("Accès distant") {
                 let file = URL.applicationSupportDirectory.appending(
-                  path: "PenelopeSync/relay/admin")
+                  path: "PenelopeV2Sync/relay/admin")
                 if let key = try? String(contentsOf: file, encoding: .utf8),
                   let pair = try? Pair.create(
                     Pair.domain, key.trimmingCharacters(in: .whitespacesAndNewlines))

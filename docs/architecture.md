@@ -4,7 +4,7 @@ Le Mac et l’iPhone utilisent les mêmes composants Dioxus. Sur Mac, Rust s’e
 
 ## Frontière entre le cœur et les interfaces
 
-Le dépôt voisin `../penelope` fournit deux bibliothèques Rust. `penelope-commands` décrit le catalogue partagé avec Telegram. `penelope-companion` gère les conversations, la projection du journal, les intentions de commande, les validations et les graphes. Cette bibliothèque compile aussi en WebAssembly pour conserver les brouillons et l’édition hors connexion. Dioxus conserve la navigation, le rendu, les saisies et les adaptateurs de transport.
+Le dépôt voisin `../penelope` fournit deux bibliothèques Rust. `penelope-commands` décrit le catalogue partagé avec Telegram. `penelope-companion` gère les conversations, la projection du journal, les intentions de commande, les validations et les calendriers. Cette bibliothèque compile aussi en WebAssembly pour conserver les brouillons hors connexion. Dioxus conserve la navigation, le rendu, les saisies et les adaptateurs de transport.
 
 La fonctionnalité Cargo `host` ajoute les services du Mac. Le module portable ne peut ni lire le jeton du daemon ni appeler sa socket. Les contrôles du client aident à la saisie. Le Mac revérifie chaque requête indépendamment de l’état de l’écran.
 
@@ -12,15 +12,15 @@ La fonctionnalité Cargo `host` ajoute les services du Mac. Le module portable n
 
 1. [Le compositeur](../src/panels.rs) transmet le texte au cœur. Le module `actions` résout la commande et retourne l’effet à présenter.
 2. `Workspace` conserve l’identifiant du tour et le choix de secours du fil. [Le transport](../src/live.rs) appelle `mac.sh surface` sur Mac ou [le pont Swift](../ios/Host/Companion.swift) sur iPhone.
-3. Le cœur projette le résultat dans le fil, distingue présence et provenance et décode les artefacts. Une réponse du modèle ne publie jamais un workflow.
+3. Le cœur projette le résultat dans le fil, distingue présence et provenance et décode les artefacts. Un ancien artefact V1 reste inerte.
 
 ## Piloter le Mac
 
 [PhoneSettings](../ios/Host/PhoneSettings.swift) demande l’authentification système. [MacSettings](../mac/MacSettings.swift) reçoit le paquet WebRTC, ajoute les droits locaux et appelle le binaire Rust `penelope-companion` inclus dans Pénélope → Accès iPhone. Le module `device` vérifie les droits. Le service `settings::rpc` vérifie le jeton et la socket, limite les méthodes et filtre les réponses. Le daemon reste responsable des décisions. Les identifiants locaux restent sur le Mac.
 
-## Exécuter un workflow
+## Suivre une mission
 
-[L’éditeur](../src/editor.rs) transmet les gestes à `Workspace`. Le module `execution` prépare la publication et fige le graphe de l’exécution. Le service `settings::workflow` reconstruit et valide la définition avant d’appeler le daemon. [Le suivi](../src/execution.rs) transmet les observations au cœur. Une réponse à un point de décision porte la visite et la question courantes.
+[Le suivi](../src/missions.rs) interroge le Mac pour le fil sélectionné. Une lecture indisponible laisse le dernier état marqué périmé. Le cache ne confère aucun droit. Les activités et les liens Apple utilisent l’identité publique de la mission. Les anciens indices numériques ne sélectionnent aucune mission.
 
 ## Modifier le contrat
 

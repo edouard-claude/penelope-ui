@@ -1,6 +1,90 @@
-# Dialogue vocal sur Mac et iPhone
+# Dialogue vocal V2
 
-Le dialogue agit dans la session courante du daemon. Il peut déclencher de vraies actions, y compris quand l’iPhone est verrouillé. La voix ne vérifie pas l’identité de la personne qui parle. Utiliser un casque et arrêter la session avant de laisser l’appareil sans surveillance. Les demandes d’autorisation restent dans le circuit habituel de Pénélope.
+Le micro démarre sur demande. Le Mac exécute le tour dans le fil choisi, via le même
+profil V2, la même file et la même mémoire que le texte. Un appareil vocal par profil.
+La voix ne prouve aucune identité. Les appels d’outil automatiques deviennent des
+demandes d’approbation, y compris après reprise. Les refus restent des refus.
+
+## Utilisation
+
+Lancer le daemon local avec son profil V2 marqué. Définir `PENELOPE_V2_HOME` pour
+l’application Mac et son auxiliaire Voix. Le compagnon texte doit utiliser la même
+racine (`PENELOPE_HOME` côté compagnon). Dans le terminal vocal, retirer cette dernière
+variable et préciser `--home`. Valider le profil et les modèles avant le premier appel.
+Les deux dépôts sont voisins ou le constructeur reçoit `PENELOPE_SOURCE`.
+
+Sur Mac, cliquer sur le micro du fil puis sur **Parler sur ce Mac**. Autoriser le micro.
+Sur iPhone, ouvrir **Voix** dans le fil, choisir l’appel associé ou coller le code
+Wi-Fi éphémère. Le Mac garde son micro fermé pendant le relais. L’accès iPhone peut
+être lancé sans capture. Après déconnexion, changement de route ou appel système,
+relancer explicitement. Arrêter avant verrouillage. Fermer la fiche iOS peut laisser
+l’appel actif, utiliser **Arrêter**.
+
+Pour le Web local, exécuter
+`penelope --home "$PENELOPE_V2_HOME" voice --web http://localhost:8080`
+avec l’origine exacte du site. Ouvrir Voix, saisir le code unique valable deux
+minutes et cliquer sur **Parler**. WebSocket sur 127.0.0.1, hôte et origine vérifiés.
+Le navigateur doit accepter Web Audio à 16 kHz, AudioWorklet et le micro.
+Un changement de fil, la fermeture du volet ou un onglet masqué coupe la liaison.
+Le client Web distant n’ouvre aucun pont vers le Mac.
+
+**Couper le micro** arrête la capture. **Couper le son** purge la lecture et garde le
+texte. **Interrompre** abandonne aussi le flux de génération. « Tais-toi » ne lance
+aucun tour d’agent. « Lance une mission, analyser Noula » propose un brouillon
+dans Missions pendant cinq minutes, jusqu’au prochain message. Vérifier l’objectif,
+ajouter soi-même la commande de contrôle et confirmer. « Arrête la mission » renvoie
+à la carte du fil, où l’arrêt vérifie l’identité de mission. Une interruption ne
+révoque aucun effet transmis et ne suspend pas l’autonomie.
+
+## Traitement
+
+Les rôles de dialogue, de transcription et de synthèse restent interchangeables.
+Le dialogue exige `local_only` ou `offline`. Les serveurs compatibles OpenAI
+doivent écouter sur IP de boucle locale. Voir `docs/install-headless.md` du cœur.
+L’admission du dialogue et le créneau audio séparé utilisent les seuils configurés.
+Ils ne garantissent pas la préemption d’un GPU déjà occupé. Le serveur de modèles
+gère sa propre résidence mémoire. Fermer le client ne décharge pas ses poids.
+
+AVFoundation convertit hors du callback, avec quatre emplacements préalloués.
+Le Web utilise huit crédits de capture. Le VAD Rust traite des trames de 20 ms
+en PCM16 LE, 16 kHz mono pour Whisper. Seuil RMS 650, quatre trames fortes,
+préroulage inclus dans les 240 dernières ms, seuil de sortie réduit de moitié.
+Une pause de 500 ms termine le segment. La limite de 30 s inclut les marges.
+Une hypothèse incomplète attend 1,6 s de plus. Les finales seules rejoignent le fil.
+Les pauses et corrections sont heuristiques. Les préfixes sont retranscrits
+toutes les 800 ms de parole sur les dix premières secondes, une requête à la fois.
+Mettre `partial_ms = 0` sur machine chargée. Whisper Small MLX utilise
+`/audio/transcriptions` par requête multipart. Voxtral 4B TTS 4 bits renvoie un
+WAV entier par segment sur `/audio/speech`. Aucun streaming natif revendiqué.
+La langue vient de `owner.language`, la voix de `voice.tts_voice`, le débit du
+lecteur de `speed_percent`. Vérifier la disponibilité locale du processeur Whisper.
+
+Le texte diffusé par `chat.stream` alimente la synthèse dès une phrase complète.
+Les contenus techniques sont filtrés de façon déterministe. Le texte complet reste
+dans l’historique. Une hypothèse orale déjà jouée ne peut être corrigée rétroactivement.
+Le délai maximal est de 20 s par appel audio et 180 s par réponse. Une coupure
+abandonne la requête, ferme le flux RPC et invalide les générations antérieures.
+Le serveur peut finir son calcul. La protection d’écho associe le traitement vocal
+natif ou Web et une comparaison avec huit segments récents sur 45 s. Elle peut
+rejeter une répétition volontaire. Préférer le casque en milieu réverbérant.
+
+## Protocole et conservation
+
+Le client natif utilise `voice --stdio --duplex`. Trames de longueur u32 big-endian,
+type inclus. Q sollicite le fil U, limité à ui-main ou ui-UUID. Sur Web, U vient
+directement après la poignée de main. R, I, Z annoncent disponibilité, session et
+débit. P transporte le PCM montant, M et O activent micro et lecture, C interrompt,
+A acquitte une fin de segment pour la génération u64. En descente G encapsule
+génération u64 big-endian et sous-type. S coupe, T transcrit, P et F remplacent
+l’hypothèse, B et K signalent génération et premier token, W livre le WAV, Y l’aperçu,
+H le repli, E ou L l’erreur et D la fin. Les files ordonnées sont bornées, le surplus
+est abandonné ou la session fermée. Une reconnexion crée un décodeur vierge.
+
+Le journal distingue la provenance vocale. La file conserve le moteur et le tour.
+`voice.progress` associe compteurs et temps relatifs depuis la détection, sans son
+ni hypothèse. Un acquittement signifie fin de lecture signalée, sans preuve d’écoute.
+Le profil ne conserve pas le PCM. Vérifier les réglages de traces des serveurs
+locaux. Les règles des notes Telegram figurent dans le guide du cœur.
 
 ## Appairage Wi-Fi et 5G
 
@@ -12,26 +96,15 @@ L’accès associé se relance avec l’interface Mac. L’icône iPhone de la b
 
 Pour `/context`, activer **Autoriser les consultations** sur le Mac et valider la lecture avec Face ID sur l’iPhone. Les réglages d’administration peuvent rester désactivés. « Mac actif » désigne le traitement du chat. La liaison de consultation peut être interrompue indépendamment du journal partagé.
 
-La voix est désactivée par défaut. Après association, cocher **Autoriser la voix** sur le Mac puis toucher **Parler à Pénélope** sur l’iPhone. Chaque nouvel appel exige Face ID ou Touch ID. Une reconnexion de ce même appel ne déclenche pas de second défi. Décoche la case sur le Mac pour arrêter le moteur de l’appel distant. Aucun micro ne s’ouvre au lancement automatique du Mac. Lors d’un changement de réseau, le client rétablit le canal sans demander de nouveau QR. Une phrase en cours peut être perdue. L’audio hors connexion est abandonné et le micro est coupé si la reconnexion échoue. Le serveur prend en charge TURN UDP sur IPv4. La voix utilise le fil ui-main sur une installation configurée avec PenelopeSync. Les consultations du Mac utilisent le canal WebRTC de réglages. Les échanges du chat partagé passent par la passerelle HTTPS séparée.
-
-Le script `tools/relay-test/check.sh` utilise le relais et le moteur voisins. Les variables PENELOPE_RELAY et PENELOPE_SOURCE permettent de définir d’autres chemins.
-
-## Démarrage local
-
-1. Sur le Mac, préparer le même profil que pour `penelope voice`, avec le daemon lancé et les modèles de transcription et de synthèse accessibles en boucle locale. Vérifier les chemins via `penelope paths`. Le modèle conversationnel dépend de la configuration du daemon. Les clients natifs utilisent AVFoundation pour la capture et la lecture.
-2. Placer les deux dépôts côte à côte, ou définir `PENELOPE_SOURCE` vers la racine du moteur. Construire avec `./tools/macos.sh`, puis lancer `open target/Penelope.app`. Dans la barre supérieure, choisir l’icône iPhone puis **Parler sur ce Mac**. Autoriser le micro.
-3. Pour utiliser le téléphone, arrêter la session locale. Sur le Mac, choisir **Accès iPhone** puis **Autoriser un appel Wi-Fi sans serveur** et copier le code. Installer l’app iOS signée depuis Xcode. Les deux appareils doivent partager le Wi-Fi avec résolution .local et accès au port TCP 48725. Dans **Chat → Voix**, coller le code du Mac et démarrer. Autoriser l’accès réseau et le micro. Le Mac reste allumé et traite le flux. Son micro reste coupé.
-4. Attendre « À l’écoute » avant de verrouiller l’iPhone. Parler pendant une réponse arrête sa lecture et commence une nouvelle prise. Une pause de 500 ms termine la prise. Au-delà de 30 secondes continues, elle est ignorée. Interrompre une réponse ne revient pas sur un effet déjà produit.
-5. Fermer la fiche Voix laisse le dialogue actif. **Arrêter** sur l’un des deux appareils le coupe. La commande de pause système est aussi reliée à l’arrêt sur iOS. Après une perte réseau, un changement de configuration audio ou un appel téléphonique, relancer manuellement si la session s’est terminée.
-
-## Transport et confidentialité
-
-Le relais Wi-Fi temporaire écoute uniquement après une demande sur le Mac. La clé aléatoire de 256 bits est valable pour une connexion TLS-PSK pendant deux minutes. Le code donne accès à l’agent et doit rester privé. Le bouton de copie utilise le presse-papiers système, potentiellement synchronisé via Continuité. Le relais ferme son écoute après appairage. Il n’expose ni les secrets des fournisseurs ni la socket RPC. Le téléphone transmet le flux micro continu au Mac. Le client vocal n’écrit aucun fichier audio. Le daemon conserve sa politique habituelle d’historique.
-
-Le CLI embarqué accepte `voice --stdio`. Entrée PCM s16le mono 16 kHz. En sortie, chaque paquet commence par une longueur big-endian sur quatre octets, type inclus, puis un octet ASCII et les données. R indique que le moteur est prêt, S interrompt la lecture et vide la file, T indique le traitement, W transporte un WAV, D clôt la génération, E signale un échec et L une prise trop longue. La détection, la transcription, l’appel de conversation et la synthèse restent dans le moteur Rust.
+Autoriser la voix sur le Mac. Chaque nouvel appel associé demande une authentification
+biométrique sur l’iPhone. Le relais Wi-Fi direct utilise une clé TLS-PSK éphémère
+pour une connexion sur TCP 48725. Garder le code privé, y compris dans le
+presse-papiers. L’écoute réseau s’arrête après appairage.
 
 ## Vérification
 
-Après compilation, lancer `python3 tools/voice-test/check.py`. Le test utilise une clé incorrecte, puis une clé valide, le vrai CLI et des doublures locales de transcription, RPC et synthèse. Il ne sollicite aucun micro.
-
-Sur iPhone physique, vérifier le haut-parleur et le casque, l’interruption au milieu d’une réponse longue, deux tours après verrouillage, l’arrêt depuis le système, la perte du Wi-Fi et l’extinction de l’indicateur micro. La session repose sur [AVAudioSession playAndRecord](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) avec le mode d’arrière-plan audio.
+`./tools/check voice` exerce le transport local, le CLI et des doublures
+HTTP et RPC. `node tools/voice-test/web.mjs` simule les périphériques du navigateur.
+Sur appareil, contrôler l’indicateur micro, l’écho, la coupure en milieu de réponse,
+le casque, la perte de réseau, le refus de permission et la reprise manuelle.
+Aucune garantie de capture en arrière-plan ou écran verrouillé.

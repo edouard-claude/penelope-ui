@@ -105,7 +105,7 @@ pub(super) fn Editor() -> Element {
     rsx! {
         button{class:"hi",onclick:move |_|{let mut v=ui.write();v.edit.clear();v.detail=Value::Null;v.message.clear();},"Retour"}
         if adding{
-            p{if tab==3{"Cible · primary, classifier, vision, stt…"}else{"Nom"}}
+            p{if tab==3{"Cible · primary, compaction, vision, stt…"}else{"Nom"}}
             input{class:"field",autocomplete:"off",value:"{name}",oninput:move|e|{confirm.set(false);name.set(e.value())}}
         }else{h3{"{v.edit}"}}
         if tab==0&&!oauth{

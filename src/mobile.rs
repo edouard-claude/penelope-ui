@@ -7,7 +7,6 @@ pub(super) fn PhoneBar() -> Element {
     let a = s.read();
     let title = match a.page {
         Chat => a.threads[a.ti].name.as_str(),
-        Library | Editor | Live => "Workflows",
         Memory => "Mémoire",
         Rules => "Automatisations",
         Missions => "Missions",
@@ -65,12 +64,11 @@ pub(super) fn use_apple(mut state: Store) {
         while let Ok(value) = channel.recv::<String>().await {
             if !*ready.peek() {
                 if let Ok(mut restored) = serde_json::from_str::<State>(&value) {
-                    if restored.restore() && restored.page == Live {
-                        restored.page = Missions
+                    if !restored.safe_restore() {
+                        restored = State::new()
                     }
                     restored.drawer = 0;
                     restored.query = None;
-                    restored.pending = None;
                     restored.modal = None;
                     restored.error.clear();
                     state.set(restored)
@@ -94,7 +92,6 @@ pub(super) fn use_apple(mut state: Store) {
                     }
                 }
                 "missions" => a.nav(Missions),
-                "workflows" => a.nav(Library),
                 "memory" => a.nav(Memory),
                 "rules" => a.nav(Rules),
                 "new" => a.fresh(),
@@ -103,18 +100,7 @@ pub(super) fn use_apple(mut state: Store) {
                     a.query = Some("À valider".into())
                 }
                 "close" => a.drawer = 0,
-                _ => {
-                    if let Some(i) = value
-                        .strip_prefix("run:")
-                        .and_then(|n| n.parse::<usize>().ok())
-                    {
-                        if i < a.runs.len() {
-                            a.watch(i)
-                        } else {
-                            a.nav(Missions)
-                        }
-                    }
-                }
+                _ => missions::route(&mut a, &value),
             }
         }
     });
@@ -126,16 +112,15 @@ pub(super) fn use_apple(mut state: Store) {
         let tab = match a.page {
             Chat => "chat",
             Atelier | Widgets => "atelier",
-            Library | Editor | Live => "workflows",
             Missions => "missions",
             Memory => "memory",
             Rules => "rules",
         };
-        let runs = a.activities();
+        let missions = a.tracking.activities();
         let Ok(snapshot) = serde_json::to_string(&*a) else {
             return;
         };
-        let message = serde_json::json!({"tab":tab,"thread":a.threads[a.ti].session,"snapshot":snapshot,"runs":runs,"current":a.ri,"tracking":a.page==Live});
+        let message = serde_json::json!({"tab":tab,"thread":a.threads[a.ti].session,"snapshot":snapshot,"version":2,"missions":missions,"current":a.tracking.known.get(&a.threads[a.ti].session).map(|m|&m.id),"tracking":a.page==Missions});
         let task = document::eval(
             "window.webkit.messageHandlers.penelope.postMessage(await dioxus.recv());",
         );
@@ -149,7 +134,6 @@ pub(super) fn AtelierView() -> Element {
     rsx! {
         div{class:"toolList",
             for (p,icon,name,detail) in [
-                (Library,"workflow","Workflows","Créer, modifier et lancer un workflow"),
                 (Rules,"clock-3","Automatisations","Planifier les exécutions"),
                 (Memory,"brain","Mémoire","Organiser les notes et les joindre au chat"),
                 (Widgets,"blocks","Widgets","Galerie et création en langage naturel"),

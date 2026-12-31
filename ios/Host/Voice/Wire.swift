@@ -3,14 +3,21 @@ import Network
 import Security
 
 enum Wire {
-  static let port: NWEndpoint.Port = 48725
+  static func packet(_ kind: UInt8, _ body: Data = Data()) -> Data {
+    var length = UInt32(body.count + 1).bigEndian
+    var frame = withUnsafeBytes(of: &length) { Data($0) }
+    frame.append(kind)
+    frame.append(body)
+    return frame
+  }
+  static let port: NWEndpoint.Port = 48727
   static func parameters(_ key: Data) -> NWParameters {
     let tls = NWProtocolTLS.Options()
     let options = tls.securityProtocolOptions
     sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
     sec_protocol_options_set_max_tls_protocol_version(options, .TLSv12)
     sec_protocol_options_append_tls_ciphersuite(options, tls_ciphersuite_t(rawValue: 0x00A8)!)
-    let identity = Data("penelope-voice-1".utf8)
+    let identity = Data("penelope-voice-local-v2".utf8)
     key.withUnsafeBytes { raw in
       identity.withUnsafeBytes { label in
         sec_protocol_options_add_pre_shared_key(

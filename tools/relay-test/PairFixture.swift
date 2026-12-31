@@ -2,7 +2,7 @@ import Foundation
 @main struct PairFixture {
   static func main() async throws {
     let file = URL(fileURLWithPath:CommandLine.arguments[1])
-    let owner = try String(contentsOf:URL.applicationSupportDirectory.appending(path:"PenelopeSync/relay/admin"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
+    let owner = try String(contentsOf:URL.applicationSupportDirectory.appending(path:"PenelopeV2Sync/relay/admin"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
     var host = try Pair.create(Pair.domain,owner)
     if CommandLine.arguments.contains("--forget") {
       let phone = try JSONDecoder().decode(Pair.self,from:Data(contentsOf:file))

@@ -4,12 +4,12 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>app.penelope.companion.refresh</string>
+		<string>app.penelope.v2.companion.refresh</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>fr</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pénélope</string>
+	<string>Pénélope V2</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,10 +26,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.penelope.companion</string>
+			<string>app.penelope.v2.companion</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>penelope</string>
+				<string>penelope-v2</string>
 			</array>
 		</dict>
 	</array>
@@ -54,7 +54,6 @@
 	<array>
 		<string>audio</string>
         <string>fetch</string>
-		<string>remote-notification</string>
 	</array>
 	<key>UILaunchScreen</key>
     <dict>

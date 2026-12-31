@@ -9,6 +9,7 @@ struct VoiceSheet: View {
   @State private var confirm: Pair?
   private func accept(_ text: String) {
     scanner = false
+    if let pair = Pair.localCode(text) { confirm = pair; return }
     if text.hasPrefix("penelope-v1|") {
       voice.status = "Mets à jour le Mac et génère un nouveau QR"
       return
@@ -22,6 +23,7 @@ struct VoiceSheet: View {
       Form {
         Section {
           Label(voice.status, systemImage: voice.listening ? "waveform" : "mic.slash")
+          if voice.listening || voice.muted { VoiceControls(voice: voice) }
           if voice.active {
             if !voice.verification.isEmpty {
               Text(voice.verification).font(.largeTitle.monospacedDigit())
@@ -30,8 +32,14 @@ struct VoiceSheet: View {
             Button("Arrêter la conversation", role: .destructive) { voice.stop() }
           } else {
             if voice.paired {
+              if Pair.read()?.localSurface == true {
+                Text("Chat local V2 · micro coupé")
+                SecureField("Code vocal Wi-Fi temporaire", text: $code)
+                Button("Parler sur le Wi-Fi") { voice.begin(code); code = "" }.disabled(code.isEmpty)
+              } else {
               Button("Parler à Pénélope") { voice.resumeLink() }.accessibilityIdentifier(
                 "resume-voice")
+              }
               Button("Oublier ce Mac", role: .destructive) { voice.revoke() }
             } else {
               Button("Scanner le QR du Mac", systemImage: "qrcode.viewfinder") {
@@ -60,13 +68,13 @@ struct VoiceSheet: View {
           Text("Conversation vocale")
         } footer: {
           Text(
-            "Sur ton Mac, ouvre Voix puis Accès distant. Scanne une seule fois. La voix utilise le vrai daemon sur Wi-Fi ou réseau mobile."
+            "Scanne le QR Wi-Fi de Pénélope V2. Pour parler, utilise le code temporaire du menu Voix sur le Mac."
           )
         }
         Section {
           Label("Parle pour interrompre la réponse.", systemImage: "waveform")
           Label(
-            "Après le démarrage, le micro reste actif écran verrouillé. Utilise Arrêter pour couper la liaison.",
+            "Arrête la session avant de verrouiller l’écran.",
             systemImage: "lock")
           Label(
             "Les actions déjà lancées peuvent continuer.", systemImage: "exclamationmark.triangle")
@@ -99,12 +107,19 @@ struct VoiceSheet: View {
         isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
         presenting: confirm
       ) { pair in
-        Button("Associer et parler") { voice.connect(pair) }
+        if pair.localSurface {
+          Button("Associer le chat local") {
+            do { try pair.save(); voice.paired = true; dismiss() }
+            catch { voice.status = "Échec du trousseau" }
+          }
+        } else {
+          Button("Associer et parler") { voice.connect(pair) }
+        }
         Button("Annuler", role: .cancel) {}
       } message: { pair in
         Text(
           "Serveur " + pair.host
-            + ". Vérifie le domaine et scanne uniquement le code de ton Mac. Le micro restera actif écran verrouillé."
+            + ". Vérifie le domaine et scanne uniquement le code de ton Mac."
         )
       }
       .navigationTitle("Voix").toolbar {

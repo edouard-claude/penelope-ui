@@ -54,7 +54,7 @@ pub(super) fn Models() -> Element {
                     for (id,label,hint,enabled) in modes(d){
                         button{class:"configline",disabled:!enabled,onclick:move |_|{selected.set(id.into());confirm.set(false);},span{class:"grow",strong{"{label}"}small{"{hint}"}} if id==candidate{Icon{name:"check"}}}
                     }
-                    if !can_balance{p{class:"sub","Le mode hybride nécessite OpenRouter activé dans Configuration, un modèle distant et trois seuils positifs dans Routage."}}
+                    if !can_balance{p{class:"sub","Le mode hybride nécessite OpenRouter activé dans Configuration, un modèle distant et un plafond positif dans Routage."}}
                 }else{
                     input{class:"field",aria_label:"Filtrer les modèles",placeholder:"Rechercher un modèle ou un alias",value:"{filter}",oninput:move |e|filter.set(e.value())}
                     div{class:"scroll modelChoices",
@@ -125,7 +125,7 @@ pub(super) fn Models() -> Element {
                 for (k,label,key) in targets.iter().take_while(|t|t.0=="primary"||t.0.starts_with("routing.")){
                     button{class:"configline",onclick:{let k=k.clone();move |_|open(k.clone())},span{class:"grow","{label}"}small{"{key}"}Icon{name:"chevron-right"}}
                 }
-                small{"Classifieur " if d["routing"]["classifier"]==true{"actif"}else{"inactif"}" · Routage adaptatif " if d["routing"]["adaptive"]==true{"actif"}else{"inactif"}}
+                small{"MLX par défaut · Aucun envoi distant sans accord"}
                 for (k,chain) in d["routing"]["fallback"].as_object().into_iter().flatten(){
                     small{"Repli · {k}" for n in rows(chain){ " → "{string(n)} }}
                 }
