@@ -71,6 +71,9 @@ h.down = {
   engine = nil
 }
 h.input = { engine?.write($0) }
+// Chaque reconnexion lance un nouveau moteur et recommence le protocole vocal.
+// Comme Duplex.stop, abandonner les fragments et la génération de l’ancien flux.
+p.down = { packets = Packets() }
 p.input = { data in
   guard let events = packets.feed(chunk: data) else { fatalError("Trame invalide") }
   for event in events {
