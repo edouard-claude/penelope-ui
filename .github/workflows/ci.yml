@@ -18,17 +18,17 @@ jobs:
       run:
         working-directory: penelope-ui
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: penelope-ui
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: edouard-claude/penelope
           ref: 1270959a8327e9a6a93477d9b6d9b8a3cd7a9a10
           path: penelope
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: edouard-claude/penelope-relay
           ref: b387036ddec33caddefd8a8c5c44d4b515545437
