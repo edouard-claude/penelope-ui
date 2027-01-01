@@ -26,7 +26,7 @@ Le catalogue des commandes provient directement de la bibliothèque Rust `penelo
 
 Les réponses de consultation apparaissent au-dessus du champ de saisie. Un paramètre manquant laisse la commande dans le champ. Les actions sensibles affichent leur cible avant exécution. Les commandes ne partent pas au modèle. Un nom inconnu reste modifiable. Les alias français comme `/contexte`, `/statut` et `/titre` suivent les mêmes règles que leurs commandes d’origine.
 
-Sur le Mac, dans **Accès iPhone**, coche **Autoriser les consultations** pour lire depuis l’iPhone appairé le contexte, le statut, la consommation, le budget, le mode et les heures silencieuses. Ce choix est conservé dans le trousseau pour cet iPhone. L’application demande une validation biométrique pour chaque consultation limitée. Le Mac vérifie les commandes et filtre les données renvoyées. Les autres appels au moteur nécessitent **Autoriser les réglages de l’iPhone**. Un fil sans session Mac ne produit aucune statistique de contexte.
+Sur le Mac, dans **Accès iPhone**, coche **Autoriser les consultations** pour lire depuis l’iPhone appairé le contexte, le statut, la consommation, le budget, le mode et les heures silencieuses. Ce choix est conservé dans le trousseau pour cet iPhone. Face ID ouvre une session de lecture de dix minutes au maximum sur ce Mac après une consultation ou une décision. Les lectures ne prolongent pas la session. Le verrouillage et le passage en arrière-plan y mettent fin. Chaque décision exige toujours sa propre validation. Le Mac vérifie les commandes et filtre les données renvoyées. Les autres appels au moteur nécessitent **Autoriser les réglages de l’iPhone**. Un fil sans session Mac ne produit aucune statistique de contexte.
 
 ## Référence mobile et bureau
 
@@ -62,7 +62,7 @@ Sur le Mac, activer **Autoriser le dépôt de fichiers** dans Pénélope → Acc
 
 Le Mac doit être actif à l’envoi. Le journal partagé contient le nom et la référence du fichier, ainsi que la conversation, y compris les réponses susceptibles de citer ses extraits. Le VPS n’a pas le fichier original. Le worker Mac appelle `penelope-inspect`, installé par `tools/macos.sh` ou séparément par `tools/inspect.sh`. Le traitement extrait au plus 18 000 octets de texte, jusqu’à 20 pages PDF avec OCR des quatre premières si nécessaire. Pour une photo, Vision fournit le texte détecté et des indices de classification. Pour une vidéo, l’analyse porte sur quatre images sans la bande sonore.
 
-**MCP** affiche les serveurs que le moteur déclare prêts. Sur iPhone, toucher MCP et valider Face ID pour lire la liste. Sur Mac, elle est aussi actualisée toutes les trente secondes.
+**MCP** affiche les serveurs prêts et ceux en veille dont les outils restent disponibles à la demande. Sur iPhone, ouvrir MCP utilise la session de lecture. Sur Mac, elle est aussi actualisée toutes les trente secondes.
 
 Sous les nouvelles réponses, toucher la durée et le total de tokens pour consulter le détail. Les tokens en cache font partie de l’entrée. La durée inclut les outils et exclut l’attente de synchronisation. Seule la durée est affichée si le moteur ne fournit pas les compteurs du tour.
 
@@ -72,4 +72,4 @@ Dans **Pénélope → Accès iPhone** sur le Mac, activer **Approbations avec Fa
 
 Quand le Mac est disponible, la sonde de présence actualise le nombre de demandes actives des fils associés. **Voir** au-dessus du message ou `/approvals` ouvre les cartes de tous ces fils, y compris celles apparues après une première décision. Une carte dans l’historique peut déjà être expirée. Seul le moteur connaît son état actuel.
 
-L’iPhone demande Face ID pour lire les cartes par WebRTC, puis à chaque confirmation. Le Mac vérifie à nouveau la session, la demande et les choix permis avant de transmettre la décision au moteur. Après une coupure, actualiser la liste pour vérifier le résultat. Aucune décision n’est rejouée automatiquement.
+La consultation des cartes utilise la session de lecture. Chaque confirmation exige Face ID. Le Mac vérifie à nouveau la session, la demande et les choix permis avant de transmettre la décision au moteur. Après une coupure, actualiser la liste pour vérifier le résultat. Aucune décision n’est rejouée automatiquement.

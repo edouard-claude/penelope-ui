@@ -14,12 +14,18 @@ final class PhoneSettings {
   private var auth: LAContext?
   private var transfer: Upload?
   private var session = PhoneSession()
+  private var reads = PhoneReads()
+  private var method = ""
+  private var peer = Data()
+
+  func forgetReads() { reads = PhoneReads() }
   private var consulting = false
   private var biometricReason = ""
 
   var inFlight:Bool {callback != nil}
 
-  func close() {
+  func close(keepReads: Bool = false) {
+    if !keepReads { forgetReads() }
     generation = UUID()
     auth?.invalidate()
     auth = nil
@@ -35,6 +41,8 @@ final class PhoneSettings {
   private func finish(_ response: [String:Any]) {
     let reply = callback
     callback = nil
+    method = ""
+    peer = Data()
     pending = nil
     decision = nil
     buffer = Data()
@@ -54,6 +62,8 @@ final class PhoneSettings {
     guard let pair = Pair.read(), pair.identity != nil, pair.owner == nil else {
       reply(["error":"pair"]);return
     }
+    method = packet["method"] as? String ?? ""
+    peer = pair.macPublic ?? Data()
     data.append(10)
     transfer = nil
     if plan.deposit {
@@ -104,14 +114,19 @@ final class PhoneSettings {
         flush()
         return
       }
-      if session.requiresAuth(limited: consulting, upload: transfer) {
+      guard UIApplication.shared.applicationState == .active,
+        UIApplication.shared.isProtectedDataAvailable else { fail("auth"); return }
+      let reuse = reads.permits(method: method, peer: peer)
+      if !reuse && session.requiresAuth(limited: consulting, upload: transfer) {
         let context=LAContext()
+        defer { context.invalidate() }
         auth=context
         let accepted = try? await context.evaluatePolicy(consulting ? .deviceOwnerAuthenticationWithBiometrics : .deviceOwnerAuthentication,
           localizedReason:consulting ? biometricReason : "Accéder aux réglages de Pénélope sur le Mac")
         guard current == generation else{return}
         auth=nil
         guard accepted == true else {fail("auth");return}
+        reads.record(method: method, peer: peer)
         session.authenticated(limited: consulting, upload: transfer)
       }
       guard current == generation else{return}
@@ -142,6 +157,7 @@ final class PhoneSettings {
         let signed = try? DecisionProof.sign(
           rpc: decision.rpc, challenge: challenge, blob: decision.blob, context: context)
       else { fail("auth"); return }
+      reads.record(method: method, peer: peer)
       pending = signed
       flush()
     }

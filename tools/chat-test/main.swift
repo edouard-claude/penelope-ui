@@ -59,3 +59,15 @@ precondition(session.requiresAuth(limited: true, upload: upload))
 session.authenticated(limited: false, upload: nil)
 precondition(session.adminActive() && session.requiresAuth(limited: true, upload: nil))
 print("Accès et portée biométrique validés")
+
+let peer = Data(repeating: 7, count: 32)
+var reads = PhoneReads()
+precondition(!reads.permits(method: "ui.read", peer: peer))
+reads.record(method: "ui.decide", peer: peer)
+precondition(reads.permits(method: "ui.read", peer: peer))
+precondition(reads.permits(method: "ui.approvals", peer: peer))
+for name in ["ui.decide", "ui.deposit", "ui.mcp.lookup", "ui.mcp.url", "config.get", "ui.command"] {
+  precondition(!reads.permits(method: name, peer: peer))
+}
+reads = PhoneReads()
+precondition(!reads.permits(method: "ui.read", peer: peer))

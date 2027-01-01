@@ -44,3 +44,26 @@ impl PhoneSession {
         }
     }
 }
+
+#[derive(uniffi::Object, Default)]
+pub struct PhoneReads(Mutex<penelope_companion::authentication::ReadWindow>);
+
+#[uniffi::export]
+impl PhoneReads {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    pub fn permits(&self, method: String, peer: Vec<u8>) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|mut s| s.permits(&method, &peer, std::time::Instant::now()))
+    }
+
+    pub fn record(&self, method: String, peer: Vec<u8>) {
+        if let Ok(mut s) = self.0.lock() {
+            s.record(&method, &peer, std::time::Instant::now());
+        }
+    }
+}

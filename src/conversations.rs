@@ -94,10 +94,12 @@ pub(super) fn initial() -> State {
     #[cfg(feature = "desktop")]
     if let Some(path) = metadata_path()
         && let Ok(bytes) = std::fs::read(path)
-        && let Ok((removed, titles)) = serde_json::from_slice(&bytes)
+        && let Ok((removed, titles, receipts)) = serde_json::from_slice(&bytes)
+            .or_else(|_| serde_json::from_slice(&bytes).map(|(r, t)| (r, t, Default::default())))
     {
         state.link.removed = removed;
         state.link.titles = titles;
+        state.link.receipts = receipts;
         if state.link.removed.contains("ui-main") {
             state.threads[0].session = live::id();
         }
@@ -127,7 +129,8 @@ impl State {
             opts.mode(0o600);
         }
         let mut f = opts.create_new(true).write(true).open(&tmp)?;
-        let bytes = serde_json::to_vec(&(&self.link.removed, &self.link.titles))?;
+        let bytes =
+            serde_json::to_vec(&(&self.link.removed, &self.link.titles, &self.link.receipts))?;
         let result = f.write_all(&bytes).and_then(|_| fs::rename(&tmp, path));
         if result.is_err() {
             let _ = fs::remove_file(tmp);

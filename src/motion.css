@@ -107,3 +107,6 @@
  .chatSignal.working,.chatSignal.waiting{animation:chatSignalPulse 1.5s ease-in-out infinite}
 }
 @keyframes chatSignalPulse{50%{opacity:.42}}
+
+#shell .mcpName.sleeping i{background:var(--mut)}
+#shell .composer .attachMenu .mcpName small{display:inline;padding:0}

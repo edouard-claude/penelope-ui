@@ -290,9 +290,12 @@ struct MobileRoot: View {
       }
       .onOpenURL { host.open($0) }
       .onChange(of: voice.active) { _,on in host.inCall=on;if on && host.commanding {host.endSettings()} }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+        host.endSettings()
+      }
       .onChange(of: phase) { _, p in
         if p == .background {
-          if host.controlling || host.commanding {host.endSettings()}
+          host.endSettings()
           host.save()
           Task { await host.background() }
         }

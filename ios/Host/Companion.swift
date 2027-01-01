@@ -94,6 +94,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
   private var expiry:Task<Void,Never>?
   private func transition(_ next:HostRoute){
     expiry?.cancel()
+    if next != .control && next != .mac { settings.forgetReads() }
     if route != next{ route=next }
     if closesSettings(route: next, controlling: controlling, commanding: commanding, consulting: consulting) {
       endSettings()
@@ -177,7 +178,7 @@ final class Companion: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     if message.body as? String == "commandEnd" {
       guard !settings.inFlight else{return}
       commanding=false
-      if !controlling {settings.close()}
+      if !controlling {settings.close(keepReads: true)}
       return
     }
     if message.body as? String == "settingsEnd" {

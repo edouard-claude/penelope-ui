@@ -1,5 +1,6 @@
 //! Sélecteurs de fichiers natifs et transport de la pièce jointe.
 use super::*;
+use penelope_companion::actions::AvailableServer;
 #[cfg(any(feature = "apple-shell", all(feature = "desktop", unix)))]
 use penelope_companion::actions::connected_servers;
 pub use penelope_companion::attachments::{Draft, display};
@@ -146,14 +147,14 @@ pub fn Add() -> Element {
     }
 }
 
-async fn servers() -> Result<Vec<String>, &'static str> {
+async fn servers() -> Result<Vec<AvailableServer>, &'static str> {
     #[cfg(any(feature = "apple-shell", all(feature = "desktop", unix)))]
     {
         let (method, packet) = connected_servers();
         let response = settings::rpc::call(method, packet).await;
         #[cfg(feature = "apple-shell")]
         let _ = document::eval("window.webkit.messageHandlers.penelope.postMessage('commandEnd')");
-        serde_json::from_value(response?).map_err(|_| "Liste indisponible")
+        penelope_companion::actions::decode_servers(response?)
     }
     #[cfg(not(any(feature = "apple-shell", all(feature = "desktop", unix))))]
     Err("Disponible sur Mac et iPhone.")
@@ -163,7 +164,7 @@ async fn servers() -> Result<Vec<String>, &'static str> {
 pub fn Connections() -> Element {
     let mut s = store();
     let mut opened = use_signal(|| false);
-    let mut data = use_signal(|| None::<Result<Vec<String>, &'static str>>);
+    let mut data = use_signal(|| None::<Result<Vec<AvailableServer>, &'static str>>);
     let mut busy = use_signal(|| false);
     #[cfg(all(feature = "desktop", unix))]
     use_future(move || async move {
@@ -181,7 +182,7 @@ pub fn Connections() -> Element {
         .map(Vec::len);
     let manage = actions::controls(&a);
     rsx! {
-        button{class:"mcpBadge",title:"Serveurs MCP connectés",aria_label:"Serveurs MCP connectés",aria_expanded:"{opened}",disabled:busy(),
+        button{class:"mcpBadge",title:"Serveurs MCP disponibles",aria_label:"Serveurs MCP disponibles",aria_expanded:"{opened}",disabled:busy(),
             onclick:move |_|{
                 opened.set(true);
                 if !offline&&!busy(){
@@ -207,8 +208,12 @@ pub fn Connections() -> Element {
                 else if let Some(response)=&*data.read(){
                     match response{
                         Ok(list)=>rsx!{
-                            if list.is_empty(){small{"Aucun serveur MCP connecté."}}
-                            for name in list{div{class:"mcpName",i{}span{"{name}"}}}
+                            if list.is_empty(){small{"Aucun serveur MCP disponible."}}
+                            for server in list{
+                                div{class:"mcpName",class:if server.sleeping{"sleeping"},i{}
+                                    span{"{server.name}" if server.sleeping{small{" · En veille"}}}
+                                }
+                            }
                         },
                         Err(e)=>rsx!{small{"{e}"}}
                     }
