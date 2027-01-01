@@ -1,10 +1,6 @@
 <img align="right" src="docs/assets/penelope.png" width="80" height="80" alt="">
 
-# Pénélope UI
-
-La compilation et les essais utilisent Cargo et les SDK Apple sans interpréteur Python. Le choix du fournisseur appartient au cœur V2. MLX est facultatif.
-
-**Branche v2 en coexistence locale.** Ouvrir Pénélope V2 dans les Applications du compte. Utiliser la [prise en main du cœur V2](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md). Le chat iPhone utilise le QR Wi-Fi temporaire du Mac. Compiler avec le dépôt voisin `penelope` à la révision fixée dans [la CI](.github/workflows/ci.yml). Les RPC de workflows ont été retirés. Le client V2 attend le compagnon et le daemon V2. Le profil local utilise MLX. Sur Mac et iPhone appairé, le sélecteur distingue dialogue OpenRouter, choix pour un tour et export avec aperçu. Le dialogue et le repli Auto exigent les [droits explicites du profil](https://github.com/edouard-claude/penelope/blob/v2/docs/v2/PRISE-EN-MAIN.md#inférence). Les outils restent contrôlés par le Mac. Après connexion ChatGPT sur le Mac, le sélecteur propose Codex pour le fil, un tour ou la mission si le modèle du profil figure au catalogue du compte. Le forfait et les éventuels crédits ChatGPT s’appliquent. L’interface ne reçoit aucun jeton. Le Web autonome ne reçoit ni clé ni pouvoir de décision. Le paquet de coexistence est lié au compte macOS qui le construit. La distribution publique ci-dessous reste distincte.
+# Pénélope UI V2
 
 [![CI](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/penelope-ui/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-9876ff)](LICENSE)
@@ -16,13 +12,25 @@ Pénélope UI est l’interface de [Pénélope](https://github.com/edouard-claud
 
 [Installation](#lancer-linterface) · [iPhone](docs/ios.md) · [Voix](docs/voix.md) · [Architecture](docs/architecture.md) · [Sync](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) · [Relais](https://github.com/edouard-claude/penelope-relay) · [Contribuer](CONTRIBUTING.md)
 
+## Choisir le modèle du fil
+
+Le client 2.0.0 utilise le compagnon et le daemon Pénélope V2. Dans une conversation liée au Mac, ouvre le sélecteur pour voir le modèle, la portée du choix et l’état du traitement. Le Mac reste responsable du budget, des outils et des approbations.
+
+| Choix | Quand l’utiliser |
+|---|---|
+| MLX | Travailler localement ou revenir au modèle par défaut. |
+| OpenRouter | Choisir le dialogue pour conserver le contexte autorisé. L’export avec aperçu envoie uniquement le texte accepté. |
+| Codex via ChatGPT | Relier le compte depuis le Mac et sélectionner un modèle disponible sur le forfait. Les jetons restent sur le Mac. |
+
+Pour une seule question distante, choisis le prochain message écrit. Le fil reprend ensuite son modèle précédent. Si l’envoi est bloqué, vérifie les [droits du projet et de la session](https://github.com/edouard-claude/penelope/blob/main/docs/v2/PRISE-EN-MAIN.md#inférence). Le partage de texte entre fournisseurs doit avoir été autorisé avant les messages concernés.
+
 ## Suivre une mission
 
 Depuis la conversation, ouvre **Suivre la mission du fil**. Choisis un fil connu dans Missions pour consulter son dernier état, son budget et la note de vérification. La lecture ne démarre rien. Le Mac doit confirmer l’identité de la mission avant un arrêt. Les artefacts V1 restent consultables en lecture seule.
 
 Les cartes d’approbation affichent les choix autorisés par le moteur. La consultation sur iPhone démarre sur demande. Chaque décision nécessite sa propre authentification.
 
-Les nouveaux appairages v2 utilisent une clé de signature du Secure Enclave de l’iPhone. Après validation biométrique, l’iPhone signe la demande complète et un défi du Mac valable 20 secondes et utilisable une seule fois. Le Mac vérifie la signature avec la clé publique associée. Cette vérification ne constitue pas une attestation matérielle distante. Sans clé, les décisions v2 restent bloquées.
+Les nouveaux appairages V2 utilisent une clé de signature du Secure Enclave de l’iPhone. Après validation biométrique, l’iPhone signe la demande complète et un défi du Mac valable 20 secondes et utilisable une seule fois. Le Mac vérifie la signature avec la clé publique associée. Cette vérification ne constitue pas une attestation matérielle distante. Sans clé, les décisions V2 restent bloquées.
 
 Les associations v1 conservent la vérification biométrique locale. Pour migrer, mets à jour les deux applications, révoque l’association sur le Mac puis scanne le nouveau QR et compare le code sur les deux appareils avant de confirmer. Recommence cet appairage après un changement des données biométriques ou si la biométrie était indisponible à l’association.
 
@@ -63,44 +71,31 @@ Le moteur compose des cartes, listes, graphiques à barres, indicateurs, jauges 
 
 Tape `/` pour retrouver une commande. Depuis l’atelier, consulte les réglages du Mac associé. Le contrôle distant nécessite une autorisation sur le Mac et une authentification sur le téléphone.
 
-**Qui répond quand tu changes de réseau ?** Le [moteur du Mac](https://github.com/edouard-claude/penelope) reste prioritaire, même en 5G. Pour la voix et les approbations, [Pénélope Relay](https://github.com/edouard-claude/penelope-relay) aide l’iPhone à joindre le Mac par WebRTC.
+Pour le chat sur le même Wi-Fi, lance `~/.local/penelope-v2/bin/pair-v2` sur le Mac. Garde le QR privé. Sur l’iPhone, ouvre **Voix → Scanner le QR du Mac**, puis vérifie le Mac proposé. Le chat fonctionne sans activer le microphone. La voix utilise un consentement et un code temporaires distincts. Voir [Voix et iPhone](https://github.com/edouard-claude/penelope/blob/main/docs/v2/PRISE-EN-MAIN.md#voix-et-iphone).
 
-Le chat suit un autre chemin. La [passerelle HTTPS](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) donne accès aux fils partagés. [Pénélope Sync](https://github.com/edouard-claude/penelope/tree/main/crates/penelope-sync), intégré au dépôt du moteur, synchronise ces fils via le journal JetStream du VPS. Sans Mac joignable, aucun secours automatique ne transmet le fil à OpenRouter. Le client Web autonome ne peut pas appeler le RPC local. Sur Mac et iPhone appairé, le sélecteur demande l’état du fil au Mac. La lecture distante du catalogue nécessite un clic explicite.
-
+Les connexions hors du réseau local nécessitent une infrastructure supplémentaire. [Pénélope Relay](https://github.com/edouard-claude/penelope-relay) facilite les connexions WebRTC. [Pénélope Sync](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) synchronise les fils partagés. Une perte de connexion au Mac n’autorise aucun transfert automatique du fil vers OpenRouter.
 
 ## Lancer l’interface
 
-Pour les deux branches de revue, sur macOS avec Rust 1.98 et les outils de compilation de Xcode, ces commandes ouvrent l’interface seule.
+**Installation complète sur Mac.** Suis la [prise en main V2](https://github.com/edouard-claude/penelope/blob/main/docs/v2/PRISE-EN-MAIN.md). L’archive du cœur contient le CLI et le daemon. L’application Mac se construit localement avec les deux dépôts voisins. Ne réutilise pas la base V1. Pour reprendre tes données, consulte la [migration](https://github.com/edouard-claude/penelope/blob/main/docs/v2/MIGRATION.md).
+
+Une fois les services démarrés, ouvre l’application ou la [surface Web locale](http://127.0.0.1:18284).
+
+```sh
+"$HOME/.local/penelope-v2/bin/penelope-admin" service status
+open "$HOME/Applications/Pénélope V2.app"
+```
+
+**Développement.** Pour ouvrir le client seul avec Rust 1.98 et les outils Xcode, place les dépôts côte à côte. La [CI](.github/workflows/ci.yml) fixe la révision exacte du cœur. Les builds utilisent Cargo et les SDK Apple sans Python obligatoire.
 
 ```sh
 git clone --branch v2 https://github.com/edouard-claude/penelope.git
 git clone --branch v2 https://github.com/edouard-claude/penelope-ui.git
 cd penelope-ui
-cargo +1.98 run --locked
+cargo +1.98 run --locked --no-default-features --features desktop --bin penelope-ui
 ```
 
-
-| Usage | Prérequis |
-| --- | --- |
-| Réglages et exécution locale | Daemon Pénélope compatible et socket RPC du compte macOS |
-| Chat partagé | [Installer Sync sur le VPS et le Mac](https://github.com/edouard-claude/penelope/blob/main/docs/sync.md) et [configurer la passerelle](https://github.com/edouard-claude/penelope-relay/blob/main/docs/passerelle.md) |
-| Voix locale | CLI Pénélope avec `voice --stdio`, transcription et synthèse configurées |
-| Voix et contrôle à distance | [Relais WebRTC](https://github.com/edouard-claude/penelope-relay), [iPhone appairé](docs/ios.md) et Mac autorisé |
-
-Le dépôt contient les clients. Les services de synchronisation et de relais sont séparés. Certaines méthodes récentes du compagnon nécessitent une version du moteur plus récente que la version publique. Les notifications push et les activités en direct liées aux exécutions réelles restent à raccorder.
-
-<details>
-<summary>Construire l’application macOS avec la voix</summary>
-
-Depuis la racine de ce dépôt, placer le [moteur](https://github.com/edouard-claude/penelope) dans `../penelope` pour que Cargo trouve la bibliothèque partagée. Le script télécharge le framework WebRTC et vérifie son empreinte.
-
-```sh
-./tools/macos.sh
-open target/Penelope.app
-```
-
-Voir le [guide vocal](docs/voix.md) pour configurer les modèles et le microphone.
-</details>
+Le navigateur autonome sert à examiner l’interface. Il ne dispose ni du socket RPC local ni des droits du client Mac. Les notifications push et les activités en direct liées aux exécutions réelles restent à raccorder.
 
 <details>
 <summary>Compiler pour iPhone ou pour le navigateur</summary>
